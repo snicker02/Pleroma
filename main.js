@@ -50,8 +50,54 @@ let recording = false;   /* the live loop stands down while a clip records */
 let ribStart = -3, ribSpan = 33;
 let cPal = null;
 
+/* An Iris gradient (shared snicker02 library) turned into a material palette:
+   six samples along it, handed out darkest → brightest as
+   void, mid, body, rim, accent, glow. */
+let irisPal = null;
+function paletteFromGradient(name, rgb) {
+  const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+  const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  const s = [0, 0.2, 0.4, 0.6, 0.8, 1].map(t => rgb[Math.round(t * (rgb.length - 1))]).sort((a, b) => lum(a) - lum(b));
+  return { name: 'IRIS · ' + name.toUpperCase(), void: hex(s[0]), mid: hex(s[1]), body: hex(s[2]),
+           rim: hex(s[3]), accent: hex(s[4]), glow: hex(s[5]) };
+}
+function currentPalette() {
+  return g('pal').value === 'iris' && irisPal ? irisPal : PALETTES[gi('pal')] || PALETTES[0];
+}
+(function wireIris() {
+  const SG = window.SnickerGradients, box = g('irisRow');
+  if (!SG || !SG.buttons) { box.hidden = true; return; }
+  const [pick, rand] = SG.buttons({
+    className: 'btn', title: 'Material palette',
+    onPick: rec => {
+      irisPal = paletteFromGradient(rec.name, SG.rgb(rec));
+      let o = g('pal').querySelector('option[value=iris]');
+      if (!o) { o = document.createElement('option'); o.value = 'iris'; g('pal').appendChild(o); }
+      o.textContent = irisPal.name;
+      g('pal').value = 'iris';
+      g('pal').dispatchEvent(new Event('change'));
+    },
+    onError: e => console.warn(e.message)
+  });
+  const save = document.createElement('button');
+  save.type = 'button'; save.className = 'btn'; save.textContent = 'Save to Iris';
+  save.title = 'Put this palette, void → glow, in your shared Iris gradient library';
+  save.addEventListener('click', () => {
+    const p = currentPalette(), keys = [p.void, p.mid, p.body, p.rim, p.accent, p.glow].map(h => hex2rgb(h).map(v => v * 255));
+    const cols = [];
+    for (let i = 0; i < 256; i++) {
+      const x = i / 255 * 5, k = Math.min(4, Math.floor(x)), f = x - k;
+      cols.push(keys[k].map((v, c) => Math.round(v + (keys[k + 1][c] - v) * f)));
+    }
+    const nm = p.name.replace(/^IRIS · /, '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+    try { SG.saveLut('Pleroma · ' + nm, cols, ['pleroma']); save.textContent = 'Saved ✓'; } catch (_) { save.textContent = 'Save failed'; }
+    setTimeout(() => { save.textContent = 'Save to Iris'; }, 1800);
+  });
+  box.append(pick, rand, save);
+})();
+
 function rebuildPalette() {
-  const p = PALETTES[gi('pal')];
+  const p = currentPalette();
   R.uploadAtlas(buildAtlasLayers(palArray(p)));
   cPal = {
     cVoid: hex2rgb(p.void), cMid: hex2rgb(p.mid), cBody: hex2rgb(p.body),

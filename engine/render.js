@@ -682,15 +682,22 @@ void main(){
   /* ── per-mesh GPU resources ── */
   const FLOATS = 20;                 /* 5 vec4 of instance data */
 
-  const atlasTex = gl.createTexture();
+  let atlasTex = gl.createTexture(), atlasDims = null;
   /** layers: one canvas per motif. Array texture, so mips stay per-motif and
    *  the sampler can REPEAT in hardware. */
   function uploadAtlas(layers) {
     const C = layers[0].width, N = layers.length;
+    /* texStorage3D makes the texture immutable: allocate once, and only
+       replace the texture if the atlas size ever changes. Every palette
+       change after the first used to raise GL_INVALID_OPERATION here. */
+    if (atlasDims !== C + 'x' + N) {
+      if (atlasDims) { gl.deleteTexture(atlasTex); atlasTex = gl.createTexture(); }
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, atlasTex);
+      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, Math.floor(Math.log2(C)) + 1, gl.RGBA8, C, C, N);
+      atlasDims = C + 'x' + N;
+    }
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, atlasTex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    const levels = Math.floor(Math.log2(C)) + 1;
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, levels, gl.RGBA8, C, C, N);
     for (let i = 0; i < N; i++)
       gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, C, C, 1,
                        gl.RGBA, gl.UNSIGNED_BYTE, layers[i]);

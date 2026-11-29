@@ -522,3 +522,12 @@ The **⇄ Shelf** button opens the image shelf shared by all apps on [snicker02.
 - **Send to ↗** opens another app in a new tab with the image already loaded.
 
 The shelf code lives in [`snicker02.github.io/shared/bridge.js`](https://github.com/snicker02/snicker02.github.io/blob/main/shared/bridge.js). If it can't load (for example when you're offline), the app works as before and the button is hidden.
+
+## Iris gradients
+
+Under the palette select, **Iris…** opens the shared
+[Iris](https://snicker02.github.io/Iris/) gradient library and **🎲 Iris** rolls a
+random one. A gradient becomes a material palette by sampling it at six even
+points and handing those out from darkest to brightest as void, mid, body, rim,
+accent and glow. It appears in the palette select as `IRIS · name`. **Save to
+Iris** writes the current palette into the library as a void → glow gradient.

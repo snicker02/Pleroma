@@ -46,6 +46,8 @@ select option{background:#03050e}
 .hint{font-size:7px;letter-spacing:.4px;color:#3a2c06;margin-top:3px;line-height:1.7}
 .r2{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:5px}
 .r2 .btn{margin-bottom:0}
+.irisrow{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:0 0 10px}
+.irisrow .btn{margin-bottom:0;padding:7px 4px}
 hr{border:none;border-top:1px solid rgba(190,145,20,.09);margin:13px 0}
 #credit{font-size:7px;letter-spacing:.6px;color:#2f2405;text-align:center;
   padding:10px 0 16px;line-height:1.8}
@@ -273,6 +275,7 @@ the references do — each dome carries a single mandala.</p>
 
 <div class="ph">Material</div>
 <div class="ctrl"><label>PALETTE</label><select id="pal"></select></div>
+<div class="irisrow" id="irisRow"></div>
 <div class="ctrl"><label>HUE SPREAD <span id="hueSpreadv">0.05</span></label>
   <input type="range" id="hueSpread" min="0" max="0.5" step="0.005" value="0.05"></div>
 <div class="ctrl"><label>INLAY SHARPNESS <span id="zoneSharpv">2.50</span></label>
@@ -478,6 +481,7 @@ view to suit, so the extra area is added rather than the sides being cropped.</p
 <div id="credit">Created with help from Claude AI</div>
 </div>
 <script src="https://snicker02.github.io/shared/bridge.js"></script>
+<script src="https://snicker02.github.io/shared/gradients.js"></script>
 <script type="module" src="./main.js"></script>
 </body>
 </html>
