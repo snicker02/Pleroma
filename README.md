@@ -537,3 +537,7 @@ Iris** writes the current palette into the library as a void → glow gradient.
 - **Theme picker** (the ◐ button, bottom-left; a tab on the view edge on phones): Default, Dark, Grey, Midnight, Light, Sepia, Contrast. The choice is shared by every snicker02 app, so you only pick it once.
 - **Image and video exports** are named `Pleroma YYMMDDHHmm.<ext>` (png, jpg, webm, mp4…); a second export in the same minute gets ` 2` added.
 - Both come from the shared `snicker-ui.js`.
+
+## Changelog
+
+- **2.0.0** — Desktop runs on snicker-kit, the shared snicker02 control system loaded from snicker02.github.io: a section rail on the left, each panel section is a floating palette beside the view (compact fields, starred settings, search), and a standard top bar (Theme, Open, Export at any width × height as PNG, JPG or WebP, Undo/Redo, Random, Reset, app buttons, Shelf, Fullscreen, Help). Phones use the kit's docked view with tabs, which replaces the app's own phone tabs. Apply (Confirm structure changes) sits in the top bar; ⟳ Seed is Random; Export renders the view at any size and shape (the field of view widens to suit, as Save shape did).

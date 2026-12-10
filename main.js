@@ -263,7 +263,7 @@ function frame(now) {
 
   const q = gf('res');
   /* phone layout: the canvas is docked in a box set by CSS, so size to that box */
-  const tabbed = document.body.classList.contains('tabbed');
+  const tabbed = document.body.classList.contains('tabbed') || document.body.classList.contains('sk');   /* snicker-kit: the view box */
   const vw = tabbed ? cv.clientWidth : innerWidth, vh = tabbed ? cv.clientHeight : innerHeight;
   const nW = Math.max(1, Math.floor(vw * q));
   const nH = Math.max(1, Math.floor(vh * q));
@@ -542,6 +542,21 @@ function drawFramed(f) {
   R.draw(f.sw, f.sh, S);
 }
 
+/* the view at w × h (any shape: the field of view widens to suit, as SAVE SHAPE does), copied to a 2D canvas */
+function snapCanvas(w, h) {
+  const aspect = w / h, winA = cv.width / cv.height;
+  const tanV = Math.tan(gf('fov') * DEG / 2), tanH = tanV * winA;
+  const f = { sw: w, sh: h, aspect, fov: 2 * Math.atan(Math.max(tanV, tanH / aspect)) / DEG };
+  const pw = cv.width, ph = cv.height;
+  cv.width = f.sw; cv.height = f.sh;
+  drawFramed(f);
+  const out = document.createElement('canvas'); out.width = f.sw; out.height = f.sh;
+  out.getContext('2d').drawImage(cv, 0, 0);
+  cv.width = pw; cv.height = ph; W = pw; H = ph;
+  return out;
+}
+window.pleromaKit = { size: () => [cv.width, cv.height], snapCanvas, maxSize: () => R.gl ? R.gl.getParameter(R.gl.MAX_RENDERBUFFER_SIZE) : 8192 };
+
 g('snapBtn').addEventListener('click', () => {
   const f = framing(g('saveShape').value, gi('saveSize'));
   const pw = cv.width, ph = cv.height;
@@ -706,52 +721,25 @@ window.addEventListener('keydown', e => {
   e.preventDefault(); rebuildLattice();
 });
 
-/* ── phone layout: panel sections become tabs under the docked view ──── */
-(function panelTabs() {
-  const mq = matchMedia('(max-width: 760px), (max-height: 500px) and (orientation: landscape)');
+/* ── panel sections: each .ph heading starts one; the block after the <hr>
+   (seed, reset, save) becomes SAVE. snicker-kit (kit-glue.js) shows each
+   section as a floating palette on desktop and a tab on phones. ─────────── */
+(function panelSections() {
   const panel = g('panel');
-  /* group the flat panel into sections: each .ph heading starts one; the
-     block after the <hr> (seed, reset, save) becomes SAVE */
-  const secs = [];
   let cur = null;
   for (const node of [...panel.children]) {
     if (node.classList.contains('logo') || node.classList.contains('sub')) continue;
     if (node.classList.contains('ph')) {
       cur = document.createElement('div'); cur.className = 'psec';
       cur.dataset.name = node.textContent.trim();
-      node.before(cur); secs.push(cur);
+      node.before(cur);
     } else if (node.tagName === 'HR') {
       cur = document.createElement('div'); cur.className = 'psec';
       cur.dataset.name = 'Save';
-      node.before(cur); secs.push(cur);
+      node.before(cur);
     }
     if (cur && node.id !== 'stat' && node.id !== 'credit') cur.appendChild(node);
   }
-  const bar = document.createElement('nav');
-  bar.id = 'tabbar'; bar.setAttribute('role', 'tablist');
-  panel.insertBefore(bar, secs[0]);
-  const btns = secs.map((s, i) => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'tab'; b.textContent = s.dataset.name;
-    b.setAttribute('role', 'tab');
-    b.addEventListener('click', () => select(i));
-    bar.appendChild(b); return b;
-  });
-  let curTab = 0;
-  try { const v = +localStorage.getItem('pleroma.tab'); if (v >= 0 && v < secs.length) curTab = v; } catch (_) {}
-  function select(i, scroll = true) {
-    curTab = i;
-    secs.forEach((s, j) => { s.classList.toggle('tabon', j === i); btns[j].classList.toggle('sel', j === i); btns[j].setAttribute('aria-selected', j === i); });
-    panel.scrollTop = 0;
-    if (scroll) btns[i].scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
-    try { localStorage.setItem('pleroma.tab', String(i)); } catch (_) {}
-  }
-  const apply = () => {
-    document.body.classList.toggle('tabbed', mq.matches);
-    if (mq.matches) panel.classList.remove('hidden');
-  };
-  if (mq.addEventListener) mq.addEventListener('change', apply); else mq.addListener(apply);
-  select(curTab, false); apply();
 })();
 
 /* ── pinch to zoom (field of view) on touch screens ──────────────────── */
