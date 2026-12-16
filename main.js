@@ -38,8 +38,22 @@ PALETTES.forEach((p, i) => {
   g('pal').appendChild(o);
 });
 
-const R = createRenderer(gl);
+let R = createRenderer(gl);
 R.uploadMeshes(buildMeshes());
+
+/* GPU context loss (phones reclaim it when the tab is backgrounded): pause, then build a fresh
+   renderer on restore and give it back the meshes, the palette atlas and the last lattice. */
+let glLost = false, lastAtlas = null, lastBuckets = null;
+cv.addEventListener('webglcontextlost', e => { e.preventDefault(); glLost = true; });
+cv.addEventListener('webglcontextrestored', () => {
+  try {
+    R = createRenderer(gl);
+    R.uploadMeshes(buildMeshes());
+    if (lastAtlas) R.uploadAtlas(lastAtlas);
+    if (lastBuckets) R.uploadInstances(lastBuckets);
+    glLost = false;
+  } catch (err) { console.error(err); fatal('Could not restore WebGL: ' + err.message); }
+});
 
 /* ── state ── */
 let W = 0, H = 0, phase = 0, roll = 0, lastT = 0, fpsArr = [];
@@ -98,7 +112,8 @@ function currentPalette() {
 
 function rebuildPalette() {
   const p = currentPalette();
-  R.uploadAtlas(buildAtlasLayers(palArray(p)));
+  lastAtlas = buildAtlasLayers(palArray(p));
+  R.uploadAtlas(lastAtlas);
   cPal = {
     cVoid: hex2rgb(p.void), cMid: hex2rgb(p.mid), cBody: hex2rgb(p.body),
     cAccent: hex2rgb(p.accent), cGlow: hex2rgb(p.glow), cRim: hex2rgb(p.rim)
@@ -147,6 +162,7 @@ function rebuildLattice() {
     motifs: MOTIF_COUNT,
     ribCorners: checkCornerBudget()
   });
+  lastBuckets = res.buckets;
   R.uploadInstances(res.buckets);
   total = res.total;
   perSpoke = res.perSpoke;
@@ -239,7 +255,7 @@ function frame(now) {
   /* While recording, the canvas is resized to the export framing and the
      phase is driven by frame index. Letting the live loop also draw would
      resize it back every tick and race the encoder for frames. */
-  if (recording) { requestAnimationFrame(frame); return; }
+  if (recording || glLost) { lastT = now; requestAnimationFrame(frame); return; }
   const dt = Math.min((now - lastT) / 1000, 0.05) || 0.016;
   lastT = now;
   fpsArr.push(1 / dt); if (fpsArr.length > 40) fpsArr.shift();

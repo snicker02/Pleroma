@@ -540,4 +540,5 @@ Iris** writes the current palette into the library as a void → glow gradient.
 
 ## Changelog
 
+- **2.0.1** — Survives GPU context loss: a fresh renderer gets the meshes, palette atlas and lattice back when the browser restores the context (common on phones after switching apps).
 - **2.0.0** — Desktop runs on snicker-kit, the shared snicker02 control system loaded from snicker02.github.io: a section rail on the left, each panel section is a floating palette beside the view (compact fields, starred settings, search), and a standard top bar (Theme, Open, Export at any width × height as PNG, JPG or WebP, Undo/Redo, Random, Reset, app buttons, Shelf, Fullscreen, Help). Phones use the kit's docked view with tabs, which replaces the app's own phone tabs. Apply (Confirm structure changes) sits in the top bar; ⟳ Seed is Random; Export renders the view at any size and shape (the field of view widens to suit, as Save shape did).
