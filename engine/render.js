@@ -165,6 +165,7 @@ uniform float uLnLambda,uLnMu,uRibWobble,uRibHarm,uRibStart,uRibSpan;
 uniform float uRibSteps;   /* corners per ring; 0 = smooth curve */
 uniform float uCageStep;   /* rings between cages; 1 = one per ring   */
 uniform float uCageTwist;  /* cage rotation per ring                   */
+uniform float uBandStep;   /* rings between woven bands                */
 out vec3  vN, vW, vL, vNV;
 out vec2  vUv;
 out float vZone, vHue, vBody, vDist, vMotif;
@@ -188,8 +189,9 @@ void main(){
   /* A swept tube spans the whole curve in ONE instance, so its ring
      coordinate comes from the template's t (aPos.y, 0..1) rather than from
      the instance. This MUST be resolved before anything derived from e. */
-  bool cage   = iA.w > 2.5;                  /* mode 3 — polyhedral frame */
-  bool ribbon = iA.w > 0.5 && !cage;
+  bool band   = iA.w > 3.5;                  /* mode 4 — woven strap      */
+  bool cage   = iA.w > 2.5 && !band;         /* mode 3 — polyhedral frame */
+  bool ribbon = iA.w > 0.5 && !cage && !band;
   bool isTube = ribbon && iA.w < 1.5;
   /* Sample the tube uniformly in SCREEN-SPACE ARC, not uniformly in e.
      On-screen radius goes as q^e, so equal steps in e give long chords near
@@ -248,6 +250,11 @@ void main(){
   if (cage && uCageStep > 1.5) {
     float g = fract(e / uCageStep);
     float dd = min(g, 1.0 - g) * uCageStep;     /* rings from a cage ring */
+    fade *= 1.0 - smoothstep(0.2, 0.7, dd);
+  }
+  if (band && uBandStep > 1.5) {
+    float g = fract(e / uBandStep);
+    float dd = min(g, 1.0 - g) * uBandStep;
     fade *= 1.0 - smoothstep(0.2, 0.7, dd);
   }
 
@@ -315,7 +322,43 @@ void main(){
   }
 
   vec3 world, nrm;
-  if (isTube) {
+  if (band) {
+    /* ── WOVEN BAND ────────────────────────────────────────────────────
+       A broad flat strap following a TORUS KNOT: a closed curve that winds
+       p times around the axis while passing q times through the hole. The
+       reason for a knot rather than another helix is the whole point of the
+       tier — a helix set at one radius consists of parallel curves that can
+       never meet, so no amount of them ever weaves. A (p,q) knot crosses
+       over and under ITSELF, which is what the reference imagery is full of.
+
+       The strap is laid flat ON the torus surface: its face normal is the
+       surface normal, so the band reads as something wrapped around an
+       implied form rather than a tube that happens to be squashed. */
+    float t  = aPos.y * 6.2831853 + iA.y;
+    float P  = iB.x, Q = iB.y, k = iB.z;
+    float cu = cos(P*t), su = sin(P*t);
+    float cv = cos(Q*t), sv = sin(Q*t);
+    float Rr = 1.0 + k*cv;
+
+    vec3 C  = vec3(Rr*cu, Rr*su, k*sv);       /* point on the knot      */
+    vec3 Ns = vec3(cv*cu, cv*su, sv);         /* torus surface normal   */
+    float Rp = -k*Q*sv;                       /* dR/dt                  */
+    vec3 T  = normalize(vec3(Rp*cu - Rr*P*su,
+                             Rp*su + Rr*P*cu,
+                             k*Q*cv));        /* analytic tangent       */
+    vec3 W  = normalize(cross(T, Ns));        /* across the strap       */
+    vec3 Nb = normalize(cross(W, T));         /* strap face             */
+
+    /* each band carries its own attitude, so several of them tangle
+       instead of lying in the same plane */
+    C = qrot(iC, C); W = qrot(iC, W); Nb = qrot(iC, Nb);
+
+    float halfW = r * iD.z * fade;
+    float thick = r * iD.w * fade;
+    world = axial*d + C*r + W*(aPos.x*halfW) + Nb*(aPos.z*thick);
+    nrm   = normalize(W*(aNrm.x/max(halfW,1e-6)) +
+                      Nb*(aNrm.z/max(thick,1e-6)));
+  } else if (isTube) {
     /* Sweep: ring the cross-section around the curve point. The frame uses
        the radial direction projected perpendicular to the tangent, which is
        smooth and never flips along a helix — a Frenet frame would spin at
@@ -363,6 +406,7 @@ void main(){
   vW=world; vN=nrm; vL=aPos; vZone=aZone; vHue=iB.w; vBody=iD.y; vDist=d;
   vNV = uViewR * nrm;                 /* view-space normal, for SSAO */
   vUv = isTube ? vec2(aUv.x*iE.y, aUv.y*uRibSpan*0.5*iE.z)
+      : band   ? vec2(aUv.x*iE.y, aUv.y*iE.z*6.0)   /* a strap is long */
                : aUv*iE.yz;
   vMotif=iE.x;
   gl_Position = uVP * vec4(world, 1.0);
@@ -467,7 +511,7 @@ void main(){
 }`, ['aPos','aNrm','aZone','aUv','iA','iB','iC','iD','iE']);
   const ORNU = U(ORN, ['uVP','uViewR','uPhase','uLambda','uMu','uR0','uD0','uS0','uTwist','uSpin',
     'uRings','uLnLambda','uLnMu','uRibWobble','uRibHarm','uRibStart','uRibSpan',
-    'uRibSteps','uCageStep','uCageTwist',
+    'uRibSteps','uCageStep','uCageTwist','uBandStep',
     'uBody','uAccent','uGlow','uRim','uVoid','uEye','uLightZ','uKey','uFill','uAmb',
     'uSpec','uShine','uRimI','uFog','uZoneSharp','uGoldBias',
     'uBandFreq','uBandDepth','uBandType','uBandBias',
@@ -820,6 +864,7 @@ void main(){
     gl.uniform1f(ORNU.uRibSteps, S.ribSteps);
     gl.uniform1f(ORNU.uCageStep, S.cageStep);
     gl.uniform1f(ORNU.uCageTwist, S.cageTwist);
+    gl.uniform1f(ORNU.uBandStep, S.bandStep);
     gl.uniform3fv(ORNU.uBody, S.cBody);
     gl.uniform3fv(ORNU.uAccent, S.cAccent);
     gl.uniform3fv(ORNU.uGlow, S.cGlow);

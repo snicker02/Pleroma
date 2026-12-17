@@ -154,6 +154,11 @@ function rebuildLattice() {
     ribCrossTurn: gf('ribCrossTurn'),
     ribRadius: gf('ribRadius'), ribWobble: gf('ribWobble'),
     ribHarm: gi('ribHarm'), ribBeads: gi('ribBeads'),
+    bands: gi('bands'), bandR: gf('bandR'),
+    bandP: gi('bandP'), bandQ: gi('bandQ'), bandTube: gf('bandTube'),
+    bandWidth: gf('bandWidth'), bandThick: gf('bandThick'),
+    discs: gi('discs'), discR: gf('discR'), discSpread: gf('discSpread'),
+    discScale: gf('discScale'), discForm: gi('discForm'),
     cageType: gi('cageType'), cageR: gf('cageR'),
     cageVertForm: gi('cageVertForm'), cageVertScale: gf('cageVertScale'),
     cageStrut: gi('cageStrut'), cageStrutR: gf('cageStrutR'),
@@ -238,6 +243,7 @@ function scene(w, h) {
     ribWobble: gf('ribWobble'), ribHarm: gi('ribHarm'),
     ribSteps: gi('ribSteps'),
     cageStep: gi('cageStep'), cageTwist: gf('cageTwist'),
+    bandStep: gi('bandStep'),
     lightZ: gf('lightZ'), key: gf('key'), fill: gf('fill'), amb: gf('amb'),
     spec: gf('spec'), shine: gf('shine'), rimI: gf('rimI'), fog: gf('fog'),
     zoneSharp: gf('zoneSharp'), goldBias: gf('goldBias'),
@@ -342,6 +348,8 @@ const DP = {
   depth:0, branches:0, ribbons:0, ribHarm:0, ribBeads:0, ribCross:0, saveSize:0,
   ribSteps:0, aoSamp:0, aoBlur:0, msaa:0,
   cageStep:0, cageVertForm:0,
+  bands:0, bandP:0, bandQ:0, bandStep:0, discs:0, discForm:0,
+  bandThick:3,
   aoBias:3,
   rotX:0, rotY:0, rotZ:0, spinX:1, spinY:1, spinZ:1, pivot:1, tileU:0, tileV:0,
   q:2, glowR:2, fly:2, shellStep:2, S0:3, ribWobble:3
@@ -354,6 +362,8 @@ const DP = {
  'ribCross','ribCrossR','ribCrossTurn','ribSteps',
  'aoStr','aoRad','aoBias','aoSamp','aoBlur','msaa',
  'cageR','cageStep','cageTwist','cageStrutR','cageVertForm','cageVertScale',
+ 'bands','bandR','bandP','bandQ','bandTube','bandWidth','bandThick','bandStep',
+ 'discs','discR','discSpread','discScale','discForm',
  'key','fill','amb','spec','shine','rimI','fog','lightZ','glowI','glowR',
  'stars','vig','fov','fly','roll','seed','bandFreq','bandDepth','bandBias',
  'rotX','rotY','rotZ','spinX','spinY','spinZ','pivot','texMix','tileU','tileV',
@@ -368,7 +378,9 @@ const STRUCT = ['rings','spokes','shells','shellStep','brick','mset','variety',
   'ribbons','ribTurn','ribRadius','ribBeads','ribCross','ribCrossR','ribCrossTurn',
   'ribSides',
   'cageType','cageR','cageStruts','cageStrut','cageStrutR','cageVertForm',
-  'cageVertScale','cageMid'];
+  'cageVertScale','cageMid',
+  'bands','bandR','bandP','bandQ','bandTube','bandWidth','bandThick',
+  'discs','discR','discSpread','discScale','discForm'];
 STRUCT.forEach(id => {
   g(id).addEventListener('input',  rebuildLatticeQ);
   g(id).addEventListener('change', rebuildLatticeQ);
@@ -458,6 +470,19 @@ g('copyResetBtn').addEventListener('click', () => {
   copyPanelLoad();
 });
 
+/* Panel theme. Remembered per browser; a failure to reach localStorage
+   (private windows, blocked site data) must not stop the app loading, so
+   both sides are guarded and the default simply stands. */
+function applyTheme(v) {
+  document.documentElement.dataset.theme = v;
+  try { localStorage.setItem('pleroma.theme', v); } catch (_) {}
+}
+g('theme').addEventListener('change', () => applyTheme(g('theme').value));
+try {
+  const saved = localStorage.getItem('pleroma.theme');
+  if (saved) { g('theme').value = saved; applyTheme(saved); }
+} catch (_) {}
+
 g('levelBtn').addEventListener('click', () => {
   ['rotX','rotY','rotZ'].forEach(id => {
     g(id).value = '0'; g(id).dispatchEvent(new Event('input'));
@@ -489,7 +514,10 @@ const DEFAULTS = {
   copies:'1', cpx:'0', cpy:'0', cpz:'0', crx:'0', cry:'0', crz:'0', csc:'1',
   aoStr:'0.85', aoRad:'0.55', aoBias:'0.03', aoSamp:'16', aoBlur:'2', msaa:'4',
   cageType:'0', cageR:'1.6', cageStep:'4', cageTwist:'0', cageStrut:'0',
-  cageStrutR:'0.35', cageVertForm:'0', cageVertScale:'0.9'
+  cageStrutR:'0.35', cageVertForm:'0', cageVertScale:'0.9',
+  bands:'0', bandR:'1.3', bandP:'2', bandQ:'3', bandTube:'0.45',
+  bandWidth:'0.3', bandThick:'0.04', bandStep:'5',
+  discs:'0', discR:'2.4', discSpread:'1.4', discScale:'0.9', discForm:'0'
 };
 g('resetBtn').addEventListener('click', () => {
   Object.entries(DEFAULTS).forEach(([k, v]) => {
@@ -531,6 +559,15 @@ function aspectOf(shape) {
 function longEdgeFor(shape, shortEdge) {
   const a = aspectOf(shape);
   return Math.round(shortEdge * Math.max(a, 1 / a));
+}
+
+/* Export names follow the house pattern "<App> YYMMDDHHmm.<ext>", local
+   time, no seconds — so files from every app sort together by when they
+   were made rather than by a millisecond epoch nobody can read. */
+function stamp() {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return 'Pleroma ' + p(d.getFullYear() % 100) + p(d.getMonth() + 1) +
+         p(d.getDate()) + p(d.getHours()) + p(d.getMinutes());
 }
 
 function framing(shape, longEdge) {
@@ -581,7 +618,7 @@ g('snapBtn').addEventListener('click', () => {
 
   const a = document.createElement('a');
   a.href = cv.toDataURL('image/png');
-  a.download = 'pleroma_' + f.sw + 'x' + f.sh + '_' + Date.now() + '.png';
+  a.download = stamp() + '.png';
   a.click();
   cv.width = pw; cv.height = ph; W = pw; H = ph;
 });
@@ -672,7 +709,7 @@ g('vidBtn').addEventListener('click', async () => {
     if (vidCancel.stop) {
       g('vidStat').textContent = 'Cancelled.';
     } else {
-      saveBlob(blob, 'pleroma_' + f.sw + 'x' + f.sh + '_' + Date.now() + '.' + fmt.ext);
+      saveBlob(blob, stamp() + '.' + fmt.ext);
       const lateNote = blob.lateFrames
         ? ' · ' + blob.lateFrames + ' frames late (clip is stretched)' : '';
       g('vidStat').textContent =

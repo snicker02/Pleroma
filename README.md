@@ -47,7 +47,7 @@ Or push to GitHub Pages, where it just works.
 ## The idea
 
 The look this engine targets — recursive ornamental tunnels, nested detail at
-several scales, everything receding into a glow — comes from seven mechanisms.
+several scales, everything receding into a glow — comes from nine mechanisms.
 
 1. **A procedural form library.** Every ornament is a lathe: a 2D profile
    revolved around an axis, with optional angular lobing. One generator yields
@@ -245,6 +245,41 @@ several scales, everything receding into a glow — comes from seven mechanisms.
    and its thickness on the ornament scale, so struts stay slender as the
    cage grows.
 
+8. **Woven bands.** Broad flat straps following a (p,q) TORUS KNOT — a
+   closed curve that winds p times around the axis while passing q times
+   through the hole, so it crosses over and under itself.
+
+   A knot rather than another helix, and that is the whole point of the
+   tier. Helices at one radius are parallel curves: they can never meet,
+   however many you add, so no number of ribbons ever weaves. The reference
+   imagery is full of straps that loop back through each other, and that
+   needs a curve that self-intersects in projection.
+
+   The strap is laid flat ON the implied torus surface — its face normal is
+   the surface normal — so it reads as something wrapped around a form
+   rather than a tube that happens to be squashed, and the printed ornament
+   faces outward along its length. Coprime p and q give one band through the
+   whole knot; sharing a factor splits it into separate loops.
+
+   It uses its own section template, not the prism: a 4-sided prism puts its
+   corners on the axes and its facets at 45 degrees, so its "broad face" is
+   an edge.
+
+9. **The disc field.** Flat medallions standing face-on behind and around
+   the structure. Every reference image has this — a packed field of discs,
+   gears and sunbursts filling the space the main form leaves — and the
+   engine had only a star gradient there, which is why its backgrounds read
+   as empty by comparison.
+
+   The plates are their own forms rather than an index into the FORM SET:
+   the set's flattest member is still a turned solid and reads as a stack of
+   coins at this scale, where a medallion has to be nearly two-dimensional
+   for the printed motif to be the whole of it. They are about 30:1.
+
+   Their angle may depend only on the disc index, never on the ring, or the
+   phase wrap would move every one of them. The spread therefore comes from
+   radius and scale, which are per-disc and loop-safe.
+
 Shading is two-sided: once forms are large enough they overlap into a shell
 around the camera, and with backface culling every face would point away.
 
@@ -386,6 +421,8 @@ what the angles do.
 |---|---|
 | Tunnel | `CONTRACTION` and `FUNNEL` set the recursion; `SPOKES` × `SHELLS` set density |
 | Ornaments | `FORM SET` picks the vocabulary; 18 sets over 52 forms |
+| Woven Bands | `WIND P` / `THROUGH Q` set the braid; `BAND WIDTH` and `KNOT DEPTH` its shape |
+| Disc Field | `DISCS PER RING` and `FIELD SPREAD` fill the background |
 | Cage | `POLYHEDRON` picks the solid; `CAGE RADIUS` and `RINGS BETWEEN` set how it sits around the tunnel |
 | Occlusion | `AO STRENGTH` and `AO RADIUS` do the work; raise `AO BIAS` if flats self-shadow |
 | Branch Fractal | `DEPTH` and `BRANCHES` set recursion; `CONTRACTION` and `ORBIT` set the attractor's shape |
@@ -476,7 +513,10 @@ then `SHELLS`, then `SPOKES`. Resolution scaling is in the Quality group.
 ## Known gaps
 
 - **Ribbons are helices only.** They wind, wobble and carry beads, and they
-  can be angular, but they cannot branch, knot or cross between shells.
+  can be angular, but they cannot branch or cross between shells. Weaving
+  is what the band tier is for.
+- **Bands are torus knots only.** One closed curve family; they cannot be
+  drawn freehand or made to follow another band.
 - **One ribbon shape at a time.** All ribbons share a cross-section; there is
   no mixing round and square in one scene.
 - **No audio.** The muxer writes one video track and nothing else.
@@ -506,6 +546,41 @@ then `SHELLS`, then `SPOKES`. Resolution scaling is in the Quality group.
 MIT — see [LICENSE](LICENSE).
 
 ---
+
+## Changelog
+
+### 0.13.0
+- **Woven bands** — broad straps on a (p,q) torus knot, the first tier that
+  genuinely crosses over and under itself.
+- **Disc field** — flat medallions filling the background, with three plate
+  forms of their own.
+- Fixed: `orn()` and the ribbon tier still picked from 16 motifs after the
+  atlas grew to 32, so half the patterns added in 0.11 were unreachable for
+  every tier except the walls and the branch fractal.
+- Export filenames now follow `Pleroma YYMMDDHHmm.<ext>`.
+- Shader validation moved to a real WebGL2 driver (`tools/shadertest.js`).
+
+### 0.12.0
+- **Polyhedral cage** — nine solids, derived edges, struts and vertex
+  ornaments, riding the tunnel recursion.
+- Fixed: non-uniform scale was applied after the rotation, so a cage strut
+  was stretched along world Y instead of its own axis.
+
+### 0.11.0
+- **SSAO** via an offscreen G-buffer, with multisample resolve.
+- Anisotropic filtering on the ornament atlas.
+- 16 → 52 wall forms; 16 → 32 print motifs.
+- Fixed: a vertical seam in the `scales` tile present since it was written.
+
+### 0.10.0
+- **MP4 video export** through WebCodecs and a hand-written ISO-BMFF muxer,
+  after MediaRecorder proved unable to time frames offline.
+- Angular ribbons: prism bars and a stepped polygonal path.
+- Faceted polyhedral ornaments.
+
+### 0.9.0
+- **Copies** — the whole structure duplicated with independent position,
+  rotation and scale.
 
 Created with help from Claude AI
 

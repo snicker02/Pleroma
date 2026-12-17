@@ -7,62 +7,91 @@
 <link rel="stylesheet" href="https://snicker02.github.io/snicker-kit.css">
 <script src="https://snicker02.github.io/snicker-kit.js"></script>
 <style>
+/* ── theme ────────────────────────────────────────────────────────────
+   One accent drives the whole panel, so a theme is five custom properties.
+   The accent is stored as a bare "r,g,b" triplet because most of the panel
+   uses it at low alpha through rgba(); a hex value could not be reused
+   that way without duplicating every rule. */
+:root{
+  --acc:190,145,20;   /* accent, as an rgb triplet for rgba() */
+  --bg:3,5,14;        /* panel background                     */
+  --ink:#c49818;      /* bright text and slider thumbs        */
+  --mid:#5a4608;      /* control labels                       */
+  --dim:#3a2c06;      /* hints and the status line            */
+}
+:root[data-theme="grey"]{
+  --acc:150,156,166; --bg:10,11,13;
+  --ink:#c9ced6; --mid:#70767f; --dim:#4e545c;
+}
+:root[data-theme="ice"]{
+  --acc:118,168,208; --bg:4,9,15;
+  --ink:#a9cfe6; --mid:#537082; --dim:#3a5563;
+}
+:root[data-theme="ember"]{
+  --acc:201,112,58; --bg:12,6,4;
+  --ink:#dc9369; --mid:#8a5333; --dim:#55331d;
+}
+:root[data-theme="bone"]{
+  --acc:206,198,180; --bg:17,16,14;
+  --ink:#e4ddcc; --mid:#8a8477; --dim:#605b51;
+}
+
 *{margin:0;padding:0;box-sizing:border-box}
 body{background:#000;overflow:hidden;font-family:'Courier New',monospace}
 #c{display:block;position:fixed;top:0;left:0;cursor:grab}
 #c:active{cursor:grabbing}
 #panel{position:fixed;top:0;right:0;width:252px;height:100vh;
-  background:rgba(3,5,14,.95);border-left:1px solid rgba(190,145,20,.18);
-  overflow-y:auto;padding:13px;color:#c49818;z-index:100;
+  background:rgba(var(--bg),.95);border-left:1px solid rgba(var(--acc),.18);
+  overflow-y:auto;padding:13px;color:var(--ink);z-index:100;
   transition:transform .26s ease;scrollbar-width:thin;
-  scrollbar-color:rgba(190,145,20,.2) transparent}
+  scrollbar-color:rgba(var(--acc),.2) transparent}
 #panel.hidden{transform:translateX(100%)}
 #panel::-webkit-scrollbar{width:3px}
-#panel::-webkit-scrollbar-thumb{background:rgba(190,145,20,.2)}
+#panel::-webkit-scrollbar-thumb{background:rgba(var(--acc),.2)}
 .logo{font-size:11px;letter-spacing:4px;text-align:center;padding:6px 0 3px;opacity:.75}
-.sub{font-size:7px;letter-spacing:1.5px;color:#3a2c06;text-align:center;padding-bottom:12px}
-.ph{font-size:8.5px;letter-spacing:3px;border-bottom:1px solid rgba(190,145,20,.14);
+.sub{font-size:7px;letter-spacing:1.5px;color:var(--dim);text-align:center;padding-bottom:12px}
+.ph{font-size:8.5px;letter-spacing:3px;border-bottom:1px solid rgba(var(--acc),.14);
   padding-bottom:5px;margin:15px 0 10px;text-transform:uppercase}
 .ph:first-of-type{margin-top:0}
 .ctrl{margin-bottom:9px}
 label{display:flex;justify-content:space-between;font-size:8px;
-  letter-spacing:1px;color:#5a4608;margin-bottom:3px}
-label span{color:#c49818;min-width:38px;text-align:right}
+  letter-spacing:1px;color:var(--mid);margin-bottom:3px}
+label span{color:var(--ink);min-width:38px;text-align:right}
 input[type=range]{width:100%;height:2px;-webkit-appearance:none;
-  background:rgba(190,145,20,.13);outline:none;cursor:pointer;display:block}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:8px;height:8px;background:#c49818}
-input[type=range]::-moz-range-thumb{width:8px;height:8px;background:#c49818;border:none;border-radius:0}
-select{width:100%;background:rgba(190,145,20,.06);border:1px solid rgba(190,145,20,.18);
-  color:#c49818;padding:4px 6px;font-family:'Courier New',monospace;
+  background:rgba(var(--acc),.13);outline:none;cursor:pointer;display:block}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:8px;height:8px;background:var(--ink)}
+input[type=range]::-moz-range-thumb{width:8px;height:8px;background:var(--ink);border:none;border-radius:0}
+select{width:100%;background:rgba(var(--acc),.06);border:1px solid rgba(var(--acc),.18);
+  color:var(--ink);padding:4px 6px;font-family:'Courier New',monospace;
   font-size:8px;letter-spacing:1px;cursor:pointer;outline:none;margin-top:2px}
-select option{background:#03050e}
-.btn{width:100%;padding:7px;background:rgba(190,145,20,.06);
-  border:1px solid rgba(190,145,20,.28);color:#c49818;
+select option{background:rgb(var(--bg))}
+.btn{width:100%;padding:7px;background:rgba(var(--acc),.06);
+  border:1px solid rgba(var(--acc),.28);color:var(--ink);
   font-family:'Courier New',monospace;font-size:8px;letter-spacing:2px;
   text-transform:uppercase;cursor:pointer;margin-bottom:5px}
-.btn:hover{background:rgba(190,145,20,.16)}
-#toggle{position:fixed;top:12px;right:12px;z-index:200;background:rgba(3,5,14,.9);
-  border:1px solid rgba(190,145,20,.34);color:#c49818;padding:7px 11px;cursor:pointer;
+.btn:hover{background:rgba(var(--acc),.16)}
+#toggle{position:fixed;top:12px;right:12px;z-index:200;background:rgba(var(--bg),.9);
+  border:1px solid rgba(var(--acc),.34);color:var(--ink);padding:7px 11px;cursor:pointer;
   font-family:'Courier New',monospace;font-size:9px;letter-spacing:2px}
-#stat{font-size:7.5px;letter-spacing:1px;color:#3a2c06;text-align:center;padding:6px 0 2px}
-.hint{font-size:7px;letter-spacing:.4px;color:#3a2c06;margin-top:3px;line-height:1.7}
+#stat{font-size:7.5px;letter-spacing:1px;color:var(--dim);text-align:center;padding:6px 0 2px}
+.hint{font-size:7px;letter-spacing:.4px;color:var(--dim);margin-top:3px;line-height:1.7}
 .r2{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:5px}
 .r2 .btn{margin-bottom:0}
 .irisrow{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:0 0 10px}
 .irisrow .btn{margin-bottom:0;padding:7px 4px}
-hr{border:none;border-top:1px solid rgba(190,145,20,.09);margin:13px 0}
-#credit{font-size:7px;letter-spacing:.6px;color:#2f2405;text-align:center;
+hr{border:none;border-top:1px solid rgba(var(--acc),.09);margin:13px 0}
+#credit{font-size:7px;letter-spacing:.6px;color:var(--dim);text-align:center;
   padding:10px 0 16px;line-height:1.8}
-#boot{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);color:#c49818;
+#boot{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);color:var(--ink);
   font-family:'Courier New',monospace;font-size:10px;letter-spacing:3px;z-index:150}
 #boot.done{display:none}
 #err{position:fixed;inset:0;background:#000;color:#e05050;padding:20px;
   font:11px/1.6 'Courier New',monospace;white-space:pre-wrap;overflow:auto;z-index:900;display:none}
-#applyBtn{position:fixed;top:12px;left:12px;z-index:200;background:#c49818;color:#03050e;border:0;padding:9px 14px;
+#applyBtn{position:fixed;top:12px;left:12px;z-index:200;background:var(--ink);color:rgb(var(--bg));border:0;padding:9px 14px;
   font-family:'Courier New',monospace;font-size:10px;letter-spacing:2px;font-weight:bold;cursor:pointer;box-shadow:0 2px 16px rgba(0,0,0,.6)}
 #applyBtn[hidden]{display:none}
-.chk label{justify-content:flex-start;gap:8px;align-items:center;cursor:pointer;color:#c49818}
-.chk input{accent-color:#c49818}
+.chk label{justify-content:flex-start;gap:8px;align-items:center;cursor:pointer;color:var(--ink)}
+.chk input{accent-color:var(--ink)}
 
 
 
@@ -174,6 +203,56 @@ The cascade also has to be big enough to SEE: contraction^depth sets the
 smallest node, so 0.6 at depth 3 gives 1.00 / 0.60 / 0.36 / 0.22. Push
 contraction down and the deep levels vanish into a few pixels.<br><br>
 Node count per wall position is (b^(d+1)−1)/(b−1) — watch the solids counter.</p>
+
+<div class="ph">Woven Bands</div>
+<div class="ctrl"><label>BANDS <span id="bandsv">0</span></label>
+  <input type="range" id="bands" min="0" max="8" step="1" value="0"></div>
+<div class="ctrl"><label>BAND RADIUS <span id="bandRv">1.30</span></label>
+  <input type="range" id="bandR" min="0.3" max="4" step="0.05" value="1.3"></div>
+<div class="ctrl"><label>WIND P <span id="bandPv">2</span></label>
+  <input type="range" id="bandP" min="1" max="9" step="1" value="2"></div>
+<div class="ctrl"><label>THROUGH Q <span id="bandQv">3</span></label>
+  <input type="range" id="bandQ" min="1" max="9" step="1" value="3"></div>
+<div class="ctrl"><label>KNOT DEPTH <span id="bandTubev">0.45</span></label>
+  <input type="range" id="bandTube" min="0.05" max="0.9" step="0.01" value="0.45"></div>
+<div class="ctrl"><label>BAND WIDTH <span id="bandWidthv">0.30</span></label>
+  <input type="range" id="bandWidth" min="0.02" max="1" step="0.01" value="0.3"></div>
+<div class="ctrl"><label>BAND THICKNESS <span id="bandThickv">0.040</span></label>
+  <input type="range" id="bandThick" min="0.005" max="0.3" step="0.005" value="0.04"></div>
+<div class="ctrl"><label>RINGS BETWEEN <span id="bandStepv">5</span></label>
+  <input type="range" id="bandStep" min="1" max="12" step="1" value="5"></div>
+<p class="hint">Broad flat straps following a torus knot — a closed curve
+that winds P times around the axis while passing Q times through the hole,
+so it crosses over and under ITSELF. That is the difference from the ribbon
+tier: helices at one radius are parallel and can never meet, however many
+you add, so nothing woven ever comes of them.<br><br>
+P and Q decide the braid. Coprime values give one long band through the
+whole knot; sharing a factor splits it into separate loops. 2/3 is a
+trefoil, 3/4 and 2/5 give denser tangles. KNOT DEPTH is how far the curve
+dives through the hole — low values flatten it toward a ring.<br><br>
+The strap lies flat ON the implied torus surface, so it reads as something
+wrapped around a form rather than a squashed tube, and the ornament print
+faces out along its length.</p>
+
+<div class="ph">Disc Field</div>
+<div class="ctrl"><label>DISCS PER RING <span id="discsv">0</span></label>
+  <input type="range" id="discs" min="0" max="24" step="1" value="0"></div>
+<div class="ctrl"><label>FIELD RADIUS <span id="discRv">2.40</span></label>
+  <input type="range" id="discR" min="0.5" max="6" step="0.05" value="2.4"></div>
+<div class="ctrl"><label>FIELD SPREAD <span id="discSpreadv">1.40</span></label>
+  <input type="range" id="discSpread" min="0" max="2" step="0.05" value="1.4"></div>
+<div class="ctrl"><label>DISC SCALE <span id="discScalev">0.90</span></label>
+  <input type="range" id="discScale" min="0.1" max="3" step="0.05" value="0.9"></div>
+<div class="ctrl"><label>DISC FORM <span id="discFormv">0</span></label>
+  <input type="range" id="discForm" min="0" max="2" step="1" value="0"></div>
+<p class="hint">Flat medallions standing face-on behind and around the
+structure. Every reference image has this field of discs, gears and
+sunbursts filling the space the main form leaves; without it the background
+is just gradient and stars, which is why it reads as empty by comparison.
+<br><br>
+They carry the ornament print like everything else, so raising
+<code>ORNAMENT PRINT</code> turns them into mandalas rather than plain
+plates. DISC FORM picks the medallion: plain, scalloped or cog-edged.</p>
 
 <div class="ph">Cage</div>
 <div class="ctrl"><label>POLYHEDRON</label><select id="cageType">
@@ -452,6 +531,16 @@ to whole turns over the clip, and drives the fly-through from the frame index
 rather than FLY SPEED. Turn it off to record exactly what is on screen.<br><br>
 MP4 records in Chrome, Edge and Safari. Firefox has no MP4 encoder, so AUTO
 falls back to WebM there.</p>
+
+<div class="ph">Interface</div>
+<div class="ctrl"><label>THEME</label><select id="theme">
+  <option value="gold" selected>GOLD</option>
+  <option value="grey">GREY</option>
+  <option value="ice">ICE</option>
+  <option value="ember">EMBER</option>
+  <option value="bone">BONE</option></select></div>
+<p class="hint">Panel colours only — it does not touch the render, which
+has its own PALETTE.</p>
 
 <div class="ph">Quality</div>
 <div class="ctrl chk"><label for="confirmStruct"><input type="checkbox" id="confirmStruct" checked> CONFIRM STRUCTURE CHANGES</label></div>

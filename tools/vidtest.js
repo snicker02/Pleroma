@@ -24,6 +24,13 @@ const srv = http.createServer((rq, rs) => {
   });
   const ctx = await b.newContext({ viewport: { width: 420, height: 740 }, acceptDownloads: true });
   const p = await ctx.newPage();
+  /* Block every off-site request. The page pulls snicker-kit, the shared
+     bridge and analytics from the live site; a test that depends on those
+     fails whenever the network does and is not testing this repo. */
+  await p.route('**/*', r => {
+    const u = r.request().url();
+    r[/^(https?:\/\/(localhost|127\.0\.0\.1)|data:|blob:)/.test(u) ? 'continue' : 'abort']();
+  });
   p.on('pageerror', e => console.log('PAGEERROR:', e.message));
   p.on('console', m => { if (m.type() === 'error') console.log('CONSOLE:', m.text()); });
 

@@ -16,6 +16,13 @@ const srv = http.createServer((rq, rs) => {
   await new Promise(r => srv.listen(PORT, r));
   const b = await chromium.launch({ args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
   const p = await b.newPage({ viewport:{ width: 300, height: 300 } });
+  /* Block every off-site request. The page pulls snicker-kit, the shared
+     bridge and analytics from the live site; a test that depends on those
+     fails whenever the network does and is not testing this repo. */
+  await p.route('**/*', r => {
+    const u = r.request().url();
+    r[/^(https?:\/\/(localhost|127\.0\.0\.1)|data:|blob:)/.test(u) ? 'continue' : 'abort']();
+  });
   p.on('pageerror', e => console.log('PAGEERROR:', e.message));
   await p.goto(`http://localhost:${PORT}/index.html`);
   await p.waitForTimeout(3000);
