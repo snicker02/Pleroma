@@ -22,6 +22,8 @@
    for angular ribbons.
    ═════════════════════════════════════════════════════════════════════════ */
 
+import { buildTPMS, TPMS_NAMES } from './tpms.js?v=2.4.0';
+
 const TAU = Math.PI * 2;
 
 /* Catmull-Rom resample of [r, y, zone] control points -> smooth profile. */
@@ -239,6 +241,7 @@ export let PLATE_MESHES = [];   /* flat medallions for the disc field    */
 export let SHEET_MESHES = [];   /* open curved drapery sheets            */
 export let SHELL_MESH = -1;     /* one ring-band of the continuous shell */
 export const SHELL_CELLS = { u: 32, v: 6 };  /* must match the def below */
+export let TPMS_MESHES = [];    /* one periodic cell per surface family  */
 
 /* ── swept-tube template ──────────────────────────────────────────────────
    Mesh 16 is not a cylinder. It is a parametric grid: aPos carries
@@ -649,7 +652,14 @@ export const MESH_DEFS = [
   { name:'sheetFold',  sheet:{ kind:'fold',   curv:.40, amp:.22, fold:3, segs:40, rows:18 } },
 
   /* ── the continuous membrane: one ring's band of it ── */
-  { name:'shellBand',  shell:{ cellsU:32, cellsV:6, su:4, sv:4 } }
+  { name:'shellBand',  shell:{ cellsU:32, cellsV:6, su:4, sv:4 } },
+
+  /* ── triply periodic minimal surfaces: one continuous membrane ── */
+  { name:'tpmsGyroid',  tpms:{ kind:0, res:24 } },
+  { name:'tpmsSchwarz', tpms:{ kind:1, res:24 } },
+  { name:'tpmsDiamond', tpms:{ kind:2, res:24 } },
+  { name:'tpmsNeovius', tpms:{ kind:3, res:24 } },
+  { name:'tpmsLidinoid',tpms:{ kind:4, res:22 } }
 ];
 
 /** Mesh index of each prism bar, by side count. 0 = the round tube. */
@@ -666,6 +676,7 @@ BAND_MESH = MESH_DEFS.findIndex(d => d.band);
 PLATE_MESHES = MESH_DEFS.map((d, i) => /^plate/.test(d.name) ? i : -1).filter(i => i >= 0);
 SHEET_MESHES = MESH_DEFS.map((d, i) => /^sheet/.test(d.name) ? i : -1).filter(i => i >= 0);
 SHELL_MESH = MESH_DEFS.findIndex(d => d.shell);
+TPMS_MESHES = MESH_DEFS.map((d, i) => d.tpms ? i : -1).filter(i => i >= 0);
 
 export function buildMeshes() {
   return MESH_DEFS.map(d => {
@@ -675,6 +686,7 @@ export function buildMeshes() {
     if (d.band)  return { name: d.name, ...bandTemplate() };
     if (d.sheet) return { name: d.name, ...sheetTemplate(d.sheet) };
     if (d.shell) return { name: d.name, ...shellBandTemplate(d.shell) };
+    if (d.tpms)  return { name: d.name, ...buildTPMS(d.tpms) };
     const profile = d.ring  ? ringProfile(d.ring[0], d.ring[1], d.ring[2])
                   : d.raw   ? d.profile
                             : smoothProfile(d.profile, d.rows);

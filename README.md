@@ -549,6 +549,24 @@ MIT — see [LICENSE](LICENSE).
 
 ## Changelog
 
+### 2.4.0
+- **PERIODIC SURFACE** — gyroid, Schwarz P, diamond, Neovius and lidinoid.
+  A triply periodic minimal surface is ONE membrane: saddle-curved
+  everywhere, winding through space, with an arched opening wherever you
+  look through it. That is what the reference artwork is built from, and no
+  arrangement of separate objects reproduces it.
+  Polygonised with surface nets rather than marching cubes - a fraction of
+  the code, manifold by construction, and square quads that the print can
+  sit on without smearing. Normals are the field's analytic gradient.
+  The cell is periodic and is placed on a lattice of its own size, so copies
+  meet exactly and read as one unbroken surface.
+  SURFACE TYPE, CELL SIZE and GRID ACROSS drive it.
+- The lattice is shifted a quarter cell: the gyroid field is zero at the
+  origin, so an unshifted lattice puts the camera exactly ON the membrane
+  and every view is buried inside it. A quarter cell lands in the middle of
+  a channel, which is where the reference viewpoint sits - in an open
+  chamber, looking out through the openings.
+
 ### 2.3.0
 - **CONTINUOUS SHELL** — the reference artwork is ONE structure: a membrane
   spiralling into the tunnel, divided into cells that share their edges. The

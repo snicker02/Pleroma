@@ -54,8 +54,8 @@
       visible when it changes. looptest.js checks this.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { cage, quatYTo } from './polyhedra.js?v=2.3.0';
-import { STRUT_MESHES, BAND_MESH, PLATE_MESHES, SHELL_MESH, SHELL_CELLS } from './meshes.js?v=2.3.0';
+import { cage, quatYTo } from './polyhedra.js?v=2.4.0';
+import { STRUT_MESHES, BAND_MESH, PLATE_MESHES, SHELL_MESH, SHELL_CELLS, TPMS_MESHES } from './meshes.js?v=2.4.0';
 
 const TAU = Math.PI * 2;
 
@@ -106,7 +106,7 @@ export function buildLattice(p) {
     bands = 0, bandR = 1.3, bandP = 2, bandQ = 3, bandTube = 0.45,
     bandWidth = 0.3, bandThick = 0.04,
     discs = 0, discR = 2.4, discSpread = 1.4, discScale = 1.6, discForm = 4,
-    shell = 0
+    shell = 0, tpms = 0, tpmsKind = 0, tpmsGrid = 3
   } = p;
 
   const buckets = new Map();
@@ -389,6 +389,35 @@ export function buildLattice(p) {
         [1, 0.5, SHELL_CELLS.u, SHELL_CELLS.v],
         orn(hash(7.3, seed), 0));
     }
+  }
+
+  /* ── 8 : the periodic surface ──────────────────────────────────────────
+     A gyroid and its relatives: ONE membrane winding through space, with
+     saddle curvature everywhere and an arched opening wherever you look
+     through it. The reference artwork is built from exactly this, and no
+     arrangement of separate objects reproduces it.
+
+     Emitted on a plain cubic lattice of the cell's own size, because the
+     cell is periodic: neighbours meet exactly and the copies read as one
+     unbroken surface. Depth runs to -2 like every other tier so the layer
+     appearing at the near end sits in the dead zone and the phase wrap
+     stays a no-op (GUARD INVARIANT).
+
+     No per-instance hue or attitude. It is one surface; tinting or turning
+     each cell would break it into a stack of blocks, which is the whole
+     failure this tier exists to avoid. */
+  if (tpms > 0 && TPMS_MESHES.length) {
+    const mesh = TPMS_MESHES[Math.min(tpmsKind, TPMS_MESHES.length - 1)];
+    const half = Math.max(0, (tpmsGrid - 1) / 2);
+    for (let k = rings - 1; k >= -2; k--)
+      for (let gx = -half; gx <= half; gx++)
+        for (let gy = -half; gy <= half; gy++)
+          push(mesh,
+            [k, 0, 1, 6],
+            [gx, gy, 0, 0],
+            [0, 0, 0, 1],
+            [1, 0.5, 0, 0],
+            orn(hash(11.7, seed), 0));
   }
 
   /* ── 6 : the disc field ────────────────────────────────────────────────

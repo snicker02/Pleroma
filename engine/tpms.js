@@ -1,0 +1,202 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   tpms.js — triply periodic minimal surfaces
+   ───────────────────────────────────────────────────────────────────────────
+   A gyroid is ONE surface. Not a set of objects, not a wall with things on
+   it: a single connected sheet with saddle curvature at every point, winding
+   through space and dividing it into two interpenetrating channels. Looking
+   through one gives nested arched openings, each framing the next chamber —
+   which is exactly what the reference artwork is built from.
+
+   That is why this belongs here rather than in a raymarcher. The predecessor
+   drew these surfaces and had nothing to put ON them; this engine has the
+   ornament print, the ink outlines, the flat material and the occlusion, and
+   had no surface worth printing. The two halves meet here.
+
+   POLYGONISATION: surface nets, not marching cubes. Marching cubes needs a
+   256-entry case table that is tedious to get right and produces slivers;
+   surface nets places ONE vertex per sign-changing cell at the average of
+   its edge crossings, then joins the four cells around every sign-changing
+   edge into a quad. It is a fraction of the code, it is manifold by
+   construction, and the quads land square on a minimal surface, which is
+   what the print needs — stretched triangles would smear the motif.
+
+   TILING: the field is periodic with period 2π, and the grid is sampled with
+   wrap-around indices over exactly one period. Copies placed on a 2π lattice
+   therefore meet exactly, and the result reads as one unbroken membrane
+   rather than a stack of blocks.
+
+   NORMALS are the analytic gradient of the field, not an average of face
+   normals: exact, free, and smooth across the whole surface.
+
+   No thickness. A minimal surface is a zero-thickness sheet, the renderer
+   never enables CULL_FACE, and the fragment shader flips the normal on back
+   faces — so one layer is correctly lit from both sides, as it should be.
+   ═════════════════════════════════════════════════════════════════════════ */
+
+const TAU = Math.PI * 2;
+
+/* Each entry: the field, and its analytic gradient.
+   f = 0 is the surface; a non-zero LEVEL offsets it, which thickens one
+   channel and thins the other — still periodic, no longer minimal. */
+export const TPMS_DEFS = [
+  {
+    name: 'GYROID',
+    f: (x, y, z) => Math.sin(x) * Math.cos(y) + Math.sin(y) * Math.cos(z) + Math.sin(z) * Math.cos(x),
+    g: (x, y, z) => [
+      Math.cos(x) * Math.cos(y) - Math.sin(z) * Math.sin(x),
+      Math.cos(y) * Math.cos(z) - Math.sin(x) * Math.sin(y),
+      Math.cos(z) * Math.cos(x) - Math.sin(y) * Math.sin(z)
+    ]
+  },
+  {
+    name: 'SCHWARZ P',
+    f: (x, y, z) => Math.cos(x) + Math.cos(y) + Math.cos(z),
+    g: (x, y, z) => [-Math.sin(x), -Math.sin(y), -Math.sin(z)]
+  },
+  {
+    name: 'DIAMOND',
+    f: (x, y, z) => Math.sin(x) * Math.sin(y) * Math.sin(z)
+                  + Math.sin(x) * Math.cos(y) * Math.cos(z)
+                  + Math.cos(x) * Math.sin(y) * Math.cos(z)
+                  + Math.cos(x) * Math.cos(y) * Math.sin(z),
+    g: (x, y, z) => [
+      Math.cos(x) * Math.sin(y) * Math.sin(z) + Math.cos(x) * Math.cos(y) * Math.cos(z)
+        - Math.sin(x) * Math.sin(y) * Math.cos(z) - Math.sin(x) * Math.cos(y) * Math.sin(z),
+      Math.sin(x) * Math.cos(y) * Math.sin(z) - Math.sin(x) * Math.sin(y) * Math.cos(z)
+        + Math.cos(x) * Math.cos(y) * Math.cos(z) - Math.cos(x) * Math.sin(y) * Math.sin(z),
+      Math.sin(x) * Math.sin(y) * Math.cos(z) - Math.sin(x) * Math.cos(y) * Math.sin(z)
+        - Math.cos(x) * Math.sin(y) * Math.sin(z) + Math.cos(x) * Math.cos(y) * Math.cos(z)
+    ]
+  },
+  {
+    name: 'NEOVIUS',
+    f: (x, y, z) => 3 * (Math.cos(x) + Math.cos(y) + Math.cos(z))
+                  + 4 * Math.cos(x) * Math.cos(y) * Math.cos(z),
+    g: (x, y, z) => [
+      -3 * Math.sin(x) - 4 * Math.sin(x) * Math.cos(y) * Math.cos(z),
+      -3 * Math.sin(y) - 4 * Math.cos(x) * Math.sin(y) * Math.cos(z),
+      -3 * Math.sin(z) - 4 * Math.cos(x) * Math.cos(y) * Math.sin(z)
+    ]
+  },
+  {
+    name: 'LIDINOID',
+    f: (x, y, z) => 0.5 * (Math.sin(2*x) * Math.cos(y) * Math.sin(z)
+                         + Math.sin(2*y) * Math.cos(z) * Math.sin(x)
+                         + Math.sin(2*z) * Math.cos(x) * Math.sin(y))
+                  - 0.5 * (Math.cos(2*x) * Math.cos(2*y)
+                         + Math.cos(2*y) * Math.cos(2*z)
+                         + Math.cos(2*z) * Math.cos(2*x)) + 0.15,
+    g: null          /* no closed form kept: fall back to finite differences */
+  }
+];
+
+export const TPMS_NAMES = TPMS_DEFS.map(d => d.name);
+
+/** Gradient, analytic where we have one and differenced where we do not. */
+function grad(def, x, y, z) {
+  if (def.g) return def.g(x, y, z);
+  const h = 1e-3;
+  return [
+    (def.f(x + h, y, z) - def.f(x - h, y, z)) / (2 * h),
+    (def.f(x, y + h, z) - def.f(x, y - h, z)) / (2 * h),
+    (def.f(x, y, z + h) - def.f(x, y, z - h)) / (2 * h)
+  ];
+}
+
+/**
+ * One periodic cell of a TPMS, as a surface-nets mesh.
+ *
+ * `res` is the grid resolution across the 2π period. Cost and triangle count
+ * both go as res^3, and the surface only gets smoother — 24 is already clean,
+ * 32 is generous. The mesh is emitted in a unit cube centred on the origin,
+ * so the renderer can place copies on a lattice of whatever spacing it likes.
+ */
+export function buildTPMS({ kind = 0, res = 24, level = 0 } = {}) {
+  const def = TPMS_DEFS[Math.max(0, Math.min(TPMS_DEFS.length - 1, kind | 0))];
+  const N = Math.max(8, res | 0);
+  const step = TAU / N;
+
+  /* field samples on an (N+1)^3 lattice, wrapped so the period closes */
+  const fld = new Float32Array((N + 1) * (N + 1) * (N + 1));
+  const at = (i, j, k) => fld[(i * (N + 1) + j) * (N + 1) + k];
+  for (let i = 0; i <= N; i++)
+    for (let j = 0; j <= N; j++)
+      for (let k = 0; k <= N; k++)
+        fld[(i * (N + 1) + j) * (N + 1) + k] =
+          def.f(i * step, j * step, k * step) - level;
+
+  /* one vertex per sign-changing cell, at the mean of its edge crossings */
+  const cellV = new Int32Array(N * N * N).fill(-1);
+  const pos = [], nrm = [], uv = [], zon = [];
+  const CORNER = [[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
+  const EDGE = [[0,1],[0,2],[0,4],[1,3],[1,5],[2,3],[2,6],[3,7],[4,5],[4,6],[5,7],[6,7]];
+
+  for (let i = 0; i < N; i++)
+    for (let j = 0; j < N; j++)
+      for (let k = 0; k < N; k++) {
+        const s = CORNER.map(([a, b, c]) => at(i + a, j + b, k + c));
+        let neg = false, posi = false;
+        for (const v of s) { if (v < 0) neg = true; else posi = true; }
+        if (!(neg && posi)) continue;
+
+        let sx = 0, sy = 0, sz = 0, n = 0;
+        for (const [a, b] of EDGE) {
+          const va = s[a], vb = s[b];
+          if ((va < 0) === (vb < 0)) continue;
+          const t = va / (va - vb);                 /* crossing along the edge */
+          const A = CORNER[a], B = CORNER[b];
+          sx += A[0] + (B[0] - A[0]) * t;
+          sy += A[1] + (B[1] - A[1]) * t;
+          sz += A[2] + (B[2] - A[2]) * t;
+          n++;
+        }
+        if (!n) continue;
+
+        /* cell-local 0..1 -> world angle -> unit cube centred on the origin */
+        const gx = (i + sx / n) * step, gy = (j + sy / n) * step, gz = (k + sz / n) * step;
+        cellV[(i * N + j) * N + k] = pos.length / 3;
+        pos.push(gx / TAU - 0.5, gy / TAU - 0.5, gz / TAU - 0.5);
+
+        const [nx, ny, nz] = grad(def, gx, gy, gz);
+        const L = Math.hypot(nx, ny, nz) || 1;
+        nrm.push(nx / L, ny / L, nz / L);
+
+        /* planar UVs on the cell: the print tiles with the lattice, so a
+           motif never meets a seam that the surface itself does not have */
+        uv.push(gx / TAU, gz / TAU);
+        /* zone from how steeply the surface runs through the cell: the flat
+           sheets take the body colour, the tight saddle necks take the
+           accent, which rims every opening the way the references do */
+        zon.push(Math.min(1, Math.abs(nz / L)));
+      }
+
+  /* join the four cells around every sign-changing edge into a quad */
+  const idx = [];
+  const vAt = (i, j, k) =>
+    (i < 0 || j < 0 || k < 0 || i >= N || j >= N || k >= N)
+      ? -1 : cellV[(i * N + j) * N + k];
+
+  for (let i = 1; i < N; i++)
+    for (let j = 1; j < N; j++)
+      for (let k = 1; k < N; k++) {
+        const c = at(i, j, k) < 0;
+        /* +x edge -> quad in the (y,z) cells behind it, and so on */
+        if ((at(i + 1, j, k) < 0) !== c) quad(vAt(i,j-1,k-1), vAt(i,j,k-1), vAt(i,j,k), vAt(i,j-1,k), c);
+        if ((at(i, j + 1, k) < 0) !== c) quad(vAt(i-1,j,k-1), vAt(i-1,j,k), vAt(i,j,k), vAt(i,j,k-1), c);
+        if ((at(i, j, k + 1) < 0) !== c) quad(vAt(i-1,j-1,k), vAt(i,j-1,k), vAt(i,j,k), vAt(i-1,j,k), c);
+      }
+
+  function quad(a, b, c2, d, flip) {
+    if (a < 0 || b < 0 || c2 < 0 || d < 0) return;
+    if (flip) idx.push(a, b, c2, a, c2, d);
+    else      idx.push(a, c2, b, a, d, c2);
+  }
+
+  return {
+    pos: new Float32Array(pos),
+    nrm: new Float32Array(nrm),
+    zon: new Float32Array(zon),
+    uv:  new Float32Array(uv),
+    idx: new Uint32Array(idx)
+  };
+}

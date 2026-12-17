@@ -172,6 +172,7 @@ uniform float uRibSteps;   /* corners per ring; 0 = smooth curve */
 uniform float uCageStep;   /* rings between cages; 1 = one per ring   */
 uniform float uCageTwist;  /* cage rotation per ring                   */
 uniform float uShellDome;  /* how far the shell's cells bulge inward   */
+uniform float uTpmsCell;   /* edge length of one periodic cell         */
 uniform float uBandStep;   /* rings between woven bands                */
 out vec3  vN, vW, vL, vNV;
 out vec2  vUv;
@@ -196,10 +197,11 @@ void main(){
   /* A swept tube spans the whole curve in ONE instance, so its ring
      coordinate comes from the template's t (aPos.y, 0..1) rather than from
      the instance. This MUST be resolved before anything derived from e. */
-  bool shell  = iA.w > 4.5;                  /* mode 5 — continuous shell */
-  bool band   = iA.w > 3.5 && !shell;        /* mode 4 — woven strap      */
-  bool cage   = iA.w > 2.5 && !band && !shell;/* mode 3 — polyhedral frame*/
-  bool ribbon = iA.w > 0.5 && !cage && !band && !shell;
+  bool tpms   = iA.w > 5.5;                  /* mode 6 — periodic surface */
+  bool shell  = iA.w > 4.5 && !tpms;         /* mode 5 — continuous shell */
+  bool band   = iA.w > 3.5 && !shell && !tpms;/* mode 4 — woven strap     */
+  bool cage   = iA.w > 2.5 && !band && !shell && !tpms;
+  bool ribbon = iA.w > 0.5 && !cage && !band && !shell && !tpms;
   bool isTube = ribbon && iA.w < 1.5;
   /* Sample the tube uniformly in SCREEN-SPACE ARC, not uniformly in e.
      On-screen radius goes as q^e, so equal steps in e give long chords near
@@ -336,7 +338,31 @@ void main(){
 
   vec3 world, nrm;
   float hueOut = iB.w;
-  if (shell) {
+  if (tpms) {
+    /* ── TRIPLY PERIODIC MINIMAL SURFACE ───────────────────────────────
+       One membrane filling space, not a tunnel and not a set of objects.
+       The cell is periodic, so copies on a lattice of the cell's own size
+       meet exactly and the result is a single unbroken surface.
+
+       Placement is a plain translation rather than the self-similar tunnel
+       law: a minimal surface has no centre to recede toward, and warping it
+       would destroy the very periodicity that makes the copies join. The
+       lattice slides one whole cell per unit of phase, which maps the
+       lattice onto itself, so the loop stays a no-op.
+
+       Normals come from the field's analytic gradient, baked per vertex,
+       and need only the model rotation - the placement adds no shear. */
+    float cs = uTpmsCell;
+    /* The gyroid field is ZERO at the origin, so an unshifted lattice puts
+       the camera exactly ON the membrane and every view is buried in it.
+       A quarter cell along x lands in the middle of a channel (f = 1 there),
+       which is where the reference artwork's viewpoint sits: inside an open
+       chamber, looking out through the arched openings. The shift is the
+       same for every copy, so the lattice still tiles. */
+    world = (aPos - vec3(0.25, 0.0, 0.0)) * cs
+          + vec3(iB.x, iB.y, 0.0) * cs + axial * (e * cs);
+    nrm   = aNrm;
+  } else if (shell) {
     /* ── CONTINUOUS SHELL ──────────────────────────────────────────────
        One surface, not a set of objects. u runs once around the tunnel and
        the cell domes bulge INWARD, toward the axis the camera looks down,
@@ -600,7 +626,7 @@ void main(){
 }`, ['aPos','aNrm','aZone','aUv','iA','iB','iC','iD','iE']);
   const ORNU = U(ORN, ['uVP','uViewR','uPhase','uLambda','uMu','uR0','uD0','uS0','uTwist','uSpin',
     'uRings','uLnLambda','uLnMu','uRibWobble','uRibHarm','uRibStart','uRibSpan',
-    'uRibSteps','uCageStep','uCageTwist','uShellDome','uBandStep',
+    'uRibSteps','uCageStep','uCageTwist','uShellDome','uTpmsCell','uBandStep',
     'uBody','uAccent','uGlow','uRim','uVoid','uEye','uLightZ','uKey','uFill','uAmb',
     'uSpec','uShine','uRimI','uFog','uZoneSharp','uGoldBias',
     'uBandFreq','uBandDepth','uBandType','uBandBias',
@@ -985,6 +1011,7 @@ void main(){
     gl.uniform1f(ORNU.uAtlasN, S.atlasN);
     gl.uniform1f(ORNU.uTexMix, S.texMix);
     gl.uniform1f(ORNU.uShellDome, S.shellDome == null ? 0.35 : S.shellDome);
+    gl.uniform1f(ORNU.uTpmsCell, S.tpmsCell == null ? 2.2 : S.tpmsCell);
     gl.uniform1f(ORNU.uInk,  S.ink);
     gl.uniform1f(ORNU.uEdge, S.edge);
     gl.uniform1f(ORNU.uFlat, S.flat);
