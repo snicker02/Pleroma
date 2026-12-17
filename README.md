@@ -549,6 +549,20 @@ MIT — see [LICENSE](LICENSE).
 
 ## Changelog
 
+### 2.5.0
+- **SURFACE PATTERN** — pick which of the 32 atlas motifs the periodic
+  surface is printed with. The surface is one structure so it carries one
+  motif, and until now that motif came only from the seed: the only way to
+  change the pattern was to reroll SEED until something good appeared.
+  AUTO keeps the old seed-driven behaviour.
+- **GYROID CHAMBER** and **DIAMOND LATTICE** presets — the periodic surface
+  with every other tier off. Anything else in the frame reads as debris
+  floating inside the membrane; the references have the surface and what is
+  printed on it, and nothing loose in between.
+  (ORNAMENT SCALE is pinned to its minimum rather than SPOKES to zero,
+  because SPOKES has a floor of 3 — the wall tier always emits something, so
+  the way to silence it is to make what it emits invisible.)
+
 ### 2.4.2
 - Fixed the seam between surface cells. The quad pass needs all four cells
   around an edge, and the field was only sampled over one period, so the

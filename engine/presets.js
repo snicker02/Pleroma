@@ -151,6 +151,40 @@ export const PRESETS = {
     aoStr:'1.1', aoRad:'0.38'
   },
 
+  /* ── the periodic surface alone ────────────────────────────────────────
+     Every other tier off. The surface is one membrane filling space, and
+     anything else in the frame reads as debris floating inside it — the
+     reference artwork has the membrane and the things printed ON it, and
+     nothing loose in between.
+
+     ORNAMENT SCALE is pinned to its minimum rather than SPOKES to zero
+     because SPOKES has a floor of 3: the wall tier always emits something,
+     so the way to silence it is to make what it emits invisible. */
+  'GYROID CHAMBER': {
+    tpms:'1', tpmsKind:'0', tpmsCell:'2.15', tpmsGrid:'7.5', tpmsDepth:'40',
+    tpmsMotif:'-1',
+    shell:'0', spokes:'3', S0:'0.01', shells:'1', discs:'0', bands:'0',
+    depth:'0', branches:'1', ribbons:'0', cageType:'0', rings:'20',
+    texMix:'1', tileU:'1', tileV:'1',
+    ink:'0.45', edge:'0.12', flat:'0.80',
+    pal:'8', hueSpread:'0.30', zoneSharp:'3.2',
+    fov:'82', rotX:'4', rotY:'6', pivot:'0',
+    fog:'0.05', glowR:'0.06', vig:'0.10', stars:'0.5'
+  },
+
+  /* ── the same chamber, finer and colder ── */
+  'DIAMOND LATTICE': {
+    tpms:'1', tpmsKind:'2', tpmsCell:'1.40', tpmsGrid:'6', tpmsDepth:'30',
+    tpmsMotif:'-1',
+    shell:'0', spokes:'3', S0:'0.01', shells:'1', discs:'0', bands:'0',
+    depth:'0', branches:'1', ribbons:'0', cageType:'0', rings:'20',
+    texMix:'1', tileU:'1', tileV:'1',
+    ink:'0.55', edge:'0.14', flat:'0.88',
+    pal:'10', hueSpread:'0.22', zoneSharp:'3.6',
+    fov:'86', rotX:'6', rotY:'10', pivot:'0',
+    fog:'0.06', glowR:'0.05', vig:'0.12', stars:'0.6'
+  },
+
   /* ── the original two-tone look, kept so it is one click away ── */
   'DEEP VORTEX': {
     R0:'0.62', S0:'0.10', spokes:'7', shells:'1', rings:'30',
