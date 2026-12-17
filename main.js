@@ -3,15 +3,16 @@
    UI binding, camera, and the frame loop. All geometry lives in engine/.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.5.0';
-import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.5.0';
-import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT, MOTIF_NAMES } from './engine/atlas.js?v=2.5.0';
-import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.5.0';
-import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.5.0';
-import { createRenderer }         from './engine/render.js?v=2.5.0';
-import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.5.0';
+import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.6.0';
+import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.6.0';
+import { TPMS_NAMES } from './engine/tpms.js?v=2.6.0';
+import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT, MOTIF_NAMES } from './engine/atlas.js?v=2.6.0';
+import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.6.0';
+import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.6.0';
+import { createRenderer }         from './engine/render.js?v=2.6.0';
+import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.6.0';
 import { perspective, multiply, viewEuler, projectPoint,
-         mat3Euler, m3apply } from './engine/mat4.js?v=2.5.0';
+         mat3Euler, m3apply } from './engine/mat4.js?v=2.6.0';
 
 const g  = id => document.getElementById(id);
 const gf = id => parseFloat(g(id).value);
@@ -41,14 +42,25 @@ PALETTES.forEach((p, i) => {
 /* The surface is ONE structure, so it carries ONE motif, and until now that
    motif came only from the seed — there was no way to choose the pattern on
    it short of rerolling SEED until something good turned up. */
+/* Built from the engine's own list: five families were added once and the
+   hardcoded <option> list silently kept offering the old five, so the new
+   surfaces were unreachable from the UI. */
+TPMS_NAMES.forEach((n, i) => {
+  const o = document.createElement('option'); o.value = i; o.textContent = n;
+  g('tpmsKind').appendChild(o);
+});
 MOTIF_NAMES.forEach((n, i) => {
   const o = document.createElement('option'); o.value = i;
   o.textContent = n.toUpperCase();
   g('tpmsMotif').appendChild(o);
 });
 
+/* SURFACE LEVEL and SURFACE DETAIL change the TPMS geometry itself, so they
+   need a mesh rebuild rather than a uniform. */
+const meshOpts = () => ({ tpmsLevel: gf('tpmsLevel'), tpmsRes: gi('tpmsRes') });
+
 let R = createRenderer(gl);
-R.uploadMeshes(buildMeshes());
+R.uploadMeshes(buildMeshes(meshOpts()));
 
 /* GPU context loss (phones reclaim it when the tab is backgrounded): pause, then build a fresh
    renderer on restore and give it back the meshes, the palette atlas and the last lattice. */
@@ -57,7 +69,7 @@ cv.addEventListener('webglcontextlost', e => { e.preventDefault(); glLost = true
 cv.addEventListener('webglcontextrestored', () => {
   try {
     R = createRenderer(gl);
-    R.uploadMeshes(buildMeshes());
+    R.uploadMeshes(buildMeshes(meshOpts()));
     if (lastAtlas) R.uploadAtlas(lastAtlas);
     if (lastBuckets) R.uploadInstances(lastBuckets);
     glLost = false;
@@ -281,6 +293,7 @@ function scene(w, h) {
     atlasN: ATLAS_N, texMix: gf('texMix'), debug: (window.__dbgMode|0),
     ink: gf('ink'), edge: gf('edge'), flat: gf('flat'),
     shellDome: gf('shellDome'), tpmsCell: gf('tpmsCell'),
+    tpmsShift: gf('tpmsShift'), tpmsStretch: gf('tpmsStretch'),
     glowI: gf('glowI'), glowR: gf('glowR'), stars: gf('stars'),
     vig: gf('vig'), seed: gi('seed'),
     copies: cps, axes: ga.axes, axisN: ga.n,
@@ -398,6 +411,7 @@ const DP = {
  'bands','bandR','bandP','bandQ','bandTube','bandWidth','bandThick','bandStep',
  'discs','discR','discSpread','discScale','discForm',
  'shell','shellDome','tpms','tpmsKind','tpmsGrid','tpmsCell','tpmsDepth','tpmsMotif',
+ 'tpmsLevel','tpmsRes','tpmsShift','tpmsStretch',
  'key','fill','amb','spec','shine','rimI','fog','lightZ','glowI','glowR',
  'stars','vig','fov','fly','roll','seed','bandFreq','bandDepth','bandBias',
  'rotX','rotY','rotZ','spinX','spinY','spinZ','pivot','texMix','tileU','tileV',
@@ -431,6 +445,22 @@ const STRUCT = ['rings','spokes','shells','shellStep','brick','mset','variety',
 STRUCT.forEach(id => {
   g(id).addEventListener('input',  rebuildLatticeQ);
   g(id).addEventListener('change', rebuildLatticeQ);
+});
+
+/* These two re-polygonise the surface, so they rebuild the meshes first and
+   the lattice after. Queued through the same path as the structural sliders
+   so a drag does not re-polygonise on every pixel of travel. */
+let meshQ = 0;
+function rebuildMeshesQ() {
+  clearTimeout(meshQ);
+  meshQ = setTimeout(() => {
+    R.uploadMeshes(buildMeshes(meshOpts()));
+    rebuildLattice();
+  }, 120);
+}
+['tpmsLevel', 'tpmsRes'].forEach(id => {
+  g(id).addEventListener('input',  rebuildMeshesQ);
+  g(id).addEventListener('change', rebuildMeshesQ);
 });
 g('pal').addEventListener('change', rebuildPalette);
 
@@ -643,7 +673,8 @@ const DEFAULTS = {
   bandWidth:'0.3', bandThick:'0.04', bandStep:'5',
   discs:'0', discR:'2.4', discSpread:'1.4', discScale:'0.9', discForm:'0',
   shell:'0', shellDome:'0.35',
-  tpms:'0', tpmsKind:'0', tpmsGrid:'3', tpmsCell:'2.2', tpmsDepth:'16', tpmsMotif:'-1'
+  tpms:'0', tpmsKind:'0', tpmsGrid:'3', tpmsCell:'2.2', tpmsDepth:'16', tpmsMotif:'-1',
+  tpmsLevel:'0', tpmsRes:'24', tpmsShift:'0.25', tpmsStretch:'1'
 };
 g('resetBtn').addEventListener('click', () => {
   Object.entries(DEFAULTS).forEach(([k, v]) => {

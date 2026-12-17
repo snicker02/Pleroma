@@ -173,6 +173,8 @@ uniform float uCageStep;   /* rings between cages; 1 = one per ring   */
 uniform float uCageTwist;  /* cage rotation per ring                   */
 uniform float uShellDome;  /* how far the shell's cells bulge inward   */
 uniform float uTpmsCell;   /* edge length of one periodic cell         */
+uniform float uTpmsShift;  /* where in the cell the camera sits        */
+uniform float uTpmsStretch;/* cell elongation down the view axis       */
 uniform float uBandStep;   /* rings between woven bands                */
 out vec3  vN, vW, vL, vNV;
 out vec2  vUv;
@@ -359,8 +361,17 @@ void main(){
        which is where the reference artwork's viewpoint sits: inside an open
        chamber, looking out through the arched openings. The shift is the
        same for every copy, so the lattice still tiles. */
-    world = (aPos - vec3(0.25, 0.0, 0.0)) * cs
-          + vec3(iB.x, iB.y, 0.0) * cs + axial * (e * cs);
+    /* CHANNEL OFFSET decides where in the cell the camera sits. At 0 the
+       gyroid field is zero, which is ON the membrane, and the view is buried
+       inside the sheet; a quarter cell is the middle of a channel. It is
+       exposed because the whole character of the view - wide chamber, narrow
+       throat, pressed against a wall - is this one number.
+       CELL STRETCH elongates the cell down the view axis. It scales the mesh
+       and the spacing by the same factor, so copies still meet exactly: any
+       stretch that did not do both would tear the membrane open. */
+    float st = max(uTpmsStretch, 0.05);
+    world = (aPos - vec3(uTpmsShift, 0.0, 0.0)) * vec3(cs, cs, cs * st)
+          + vec3(iB.x, iB.y, 0.0) * cs + axial * (e * cs * st);
     nrm   = aNrm;
   } else if (shell) {
     /* ── CONTINUOUS SHELL ──────────────────────────────────────────────
@@ -626,7 +637,7 @@ void main(){
 }`, ['aPos','aNrm','aZone','aUv','iA','iB','iC','iD','iE']);
   const ORNU = U(ORN, ['uVP','uViewR','uPhase','uLambda','uMu','uR0','uD0','uS0','uTwist','uSpin',
     'uRings','uLnLambda','uLnMu','uRibWobble','uRibHarm','uRibStart','uRibSpan',
-    'uRibSteps','uCageStep','uCageTwist','uShellDome','uTpmsCell','uBandStep',
+    'uRibSteps','uCageStep','uCageTwist','uShellDome','uTpmsCell','uTpmsShift','uTpmsStretch','uBandStep',
     'uBody','uAccent','uGlow','uRim','uVoid','uEye','uLightZ','uKey','uFill','uAmb',
     'uSpec','uShine','uRimI','uFog','uZoneSharp','uGoldBias',
     'uBandFreq','uBandDepth','uBandType','uBandBias',
@@ -1012,6 +1023,8 @@ void main(){
     gl.uniform1f(ORNU.uTexMix, S.texMix);
     gl.uniform1f(ORNU.uShellDome, S.shellDome == null ? 0.35 : S.shellDome);
     gl.uniform1f(ORNU.uTpmsCell, S.tpmsCell == null ? 2.2 : S.tpmsCell);
+    gl.uniform1f(ORNU.uTpmsShift, S.tpmsShift == null ? 0.25 : S.tpmsShift);
+    gl.uniform1f(ORNU.uTpmsStretch, S.tpmsStretch == null ? 1 : S.tpmsStretch);
     gl.uniform1f(ORNU.uInk,  S.ink);
     gl.uniform1f(ORNU.uEdge, S.edge);
     gl.uniform1f(ORNU.uFlat, S.flat);

@@ -549,6 +549,24 @@ MIT — see [LICENSE](LICENSE).
 
 ## Changelog
 
+### 2.6.0
+- **Ten surface families**, up from five: gyroid, Schwarz P, diamond,
+  Neovius, I-WP, F-RD, Fischer-Koch S, split P, double gyroid, lidinoid.
+- **SURFACE LEVEL** — offsets the isosurface. Zero is the minimal surface;
+  away from zero one channel thickens and the other closes, which changes
+  the topology, not just the thickness. The single biggest shape control.
+- **CHANNEL OFFSET** — where in the cell the camera sits. At 0 the gyroid
+  field is zero, which is *on* the membrane and buries the view inside the
+  sheet; a quarter cell is the middle of a channel. Wide chamber, narrow
+  throat or pressed against a wall is all this one number.
+- **CELL STRETCH** — elongates the cell down the view axis. Scales the mesh
+  and the spacing together, so copies still meet.
+- **SURFACE DETAIL** — polygonisation resolution, 14 to 40.
+- The surface type list and the mesh table are both generated from the
+  family list now. Five families were added in one change while the
+  hardcoded dropdown and mesh table kept their original five, so the new
+  surfaces were unreachable and kinds 5-9 all rendered as a lidinoid.
+
 ### 2.5.0
 - **SURFACE PATTERN** — pick which of the 32 atlas motifs the periodic
   surface is printed with. The surface is one structure so it carries one
