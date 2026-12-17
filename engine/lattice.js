@@ -54,8 +54,8 @@
       visible when it changes. looptest.js checks this.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { cage, quatYTo } from './polyhedra.js?v=2.4.2';
-import { STRUT_MESHES, BAND_MESH, PLATE_MESHES, SHELL_MESH, SHELL_CELLS, TPMS_MESHES } from './meshes.js?v=2.4.2';
+import { cage, quatYTo } from './polyhedra.js?v=2.5.0';
+import { STRUT_MESHES, BAND_MESH, PLATE_MESHES, SHELL_MESH, SHELL_CELLS, TPMS_MESHES } from './meshes.js?v=2.5.0';
 
 const TAU = Math.PI * 2;
 
@@ -107,7 +107,7 @@ export function buildLattice(p) {
     bandWidth = 0.3, bandThick = 0.04,
     discs = 0, discR = 2.4, discSpread = 1.4, discScale = 1.6, discForm = 4,
     shell = 0, tpms = 0, tpmsKind = 0, tpmsGrid = 3,
-    tpmsCell = 2.2, tpmsDepth = 16
+    tpmsCell = 2.2, tpmsDepth = 16, tpmsMotif = -1
   } = p;
 
   const buckets = new Map();
@@ -440,7 +440,11 @@ export function buildLattice(p) {
             [gx, gy, 0, 0],
             [0, 0, 0, 1],
             [1, 0.5, 0, 0],
-            orn(hash(11.7, seed), 0));
+            /* one motif for the whole membrane: chosen, or from the
+               seed when SURFACE PATTERN is left on AUTO */
+            tpmsMotif >= 0
+              ? [Math.min(tpmsMotif, motifs - 1), Math.max(1, tileU), Math.max(1, tileV), 0]
+              : orn(hash(11.7, seed), 0));
   }
 
   /* ── 6 : the disc field ────────────────────────────────────────────────
