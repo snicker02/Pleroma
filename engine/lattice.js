@@ -54,8 +54,8 @@
       visible when it changes. looptest.js checks this.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { cage, quatYTo } from './polyhedra.js?v=2.9.0';
-import { STRUT_MESHES, BAND_MESH, PLATE_MESHES, SHELL_MESH, SHELL_CELLS, TPMS_MESHES } from './meshes.js?v=2.9.0';
+import { cage, quatYTo } from './polyhedra.js?v=2.10.0';
+import { STRUT_MESHES, BAND_MESH, PLATE_MESHES, SHELL_MESH, SHELL_CELLS, TPMS_MESHES } from './meshes.js?v=2.10.0';
 
 const TAU = Math.PI * 2;
 

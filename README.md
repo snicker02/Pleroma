@@ -549,6 +549,31 @@ MIT — see [LICENSE](LICENSE).
 
 ## Changelog
 
+### 2.10.0
+- **One camera.** Movement used to live in three places that did not agree:
+  POSITION slid the lattice, CHANNEL OFFSET moved only the surface, and PIVOT
+  moved the eye — so a gesture moved whichever system it happened to be wired
+  to, and none of them was "move towards what I am looking at". There is now
+  a single world-space camera and every gesture drives it. Every tier is
+  already in world coordinates, so they all move together.
+
+  | input | action |
+  |---|---|
+  | left-drag | look around |
+  | right-drag | slide (pan) |
+  | wheel | move toward / away |
+  | shift + wheel | field of view |
+  | W / S, A / D, R / F | forward/back, left/right, up/down |
+  | Z | return to the origin |
+  | [ / ] | field of view |
+
+  Step size scales with field of view, so a telephoto view creeps and a wide
+  one strides.
+- CHANNEL OFFSET and POSITION remain as sliders but no longer answer to the
+  mouse. They are not navigation: CHANNEL OFFSET picks where in a repeating
+  cell the structure sits, and POSITION is the animation's own phase.
+  Driving them from the mouse was the mistake.
+
 ### 2.9.0
 - **Fixed: recorded video ran backwards.** The live loop flies into the
   tunnel by *decreasing* phase, but the perfect-loop recording path counted
