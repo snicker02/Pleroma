@@ -3,15 +3,15 @@
    UI binding, camera, and the frame loop. All geometry lives in engine/.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.1.0';
-import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.1.0';
-import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT } from './engine/atlas.js?v=2.1.0';
-import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.1.0';
-import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.1.0';
-import { createRenderer }         from './engine/render.js?v=2.1.0';
-import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.1.0';
+import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.2.0';
+import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.2.0';
+import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT } from './engine/atlas.js?v=2.2.0';
+import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.2.0';
+import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.2.0';
+import { createRenderer }         from './engine/render.js?v=2.2.0';
+import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.2.0';
 import { perspective, multiply, viewEuler, projectPoint,
-         mat3Euler, m3apply } from './engine/mat4.js?v=2.1.0';
+         mat3Euler, m3apply } from './engine/mat4.js?v=2.2.0';
 
 const g  = id => document.getElementById(id);
 const gf = id => parseFloat(g(id).value);
@@ -212,6 +212,23 @@ function mat3of(m) {
   return new Float32Array([m[0],m[1],m[2], m[4],m[5],m[6], m[8],m[9],m[10]]);
 }
 
+/* Each copy is its own tunnel with its own vanishing point, and the bright
+   core is a SCREEN-SPACE glow — so with one axis only the first tunnel was
+   ever backlit and every other copy receded into an unlit hole. The
+   reference imagery leans on exactly this: two or more focal areas in one
+   frame. copyTransforms already carries each copy's vanishing point (c.L)
+   through its own transform for the key light, so the glow just has to
+   follow. A copy whose vanishing point falls behind the camera projects to
+   nothing and is dropped rather than smeared across the frame. */
+function glowAxes(vp, cps, aspect) {
+  const out = [];
+  for (const c of cps) {
+    const n = projectPoint(vp, [c.L[0], c.L[1], c.L[2]]);
+    if (n) out.push(n[0] * aspect * 0.5, n[1] * 0.5);
+  }
+  return { axes: new Float32Array(8).fill(0).map((_, i) => out[i] || 0), n: out.length >> 1 };
+}
+
 function scene(w, h) {
   const { lambda, mu } = solveTunnel(gf('q'), gf('funnel'));
   const aspect = w / h;
@@ -234,6 +251,8 @@ function scene(w, h) {
      when you look around instead of sitting at screen centre */
   const ndc = projectPoint(vp, [0, 0, -gf('lightZ')]) || [0, 0];
   const axis = [ndc[0] * aspect * 0.5, ndc[1] * 0.5];
+  const cps = copyTransforms(gf('lightZ'));
+  const ga = glowAxes(vp, cps, aspect);
 
   return Object.assign({
     vp, view, proj, viewR: mat3of(view), axis, eye,
@@ -253,7 +272,7 @@ function scene(w, h) {
     ink: gf('ink'), edge: gf('edge'), flat: gf('flat'),
     glowI: gf('glowI'), glowR: gf('glowR'), stars: gf('stars'),
     vig: gf('vig'), seed: gi('seed'),
-    copies: copyTransforms(gf('lightZ')),
+    copies: cps, axes: ga.axes, axisN: ga.n,
     aoStrength: gf('aoStr'), aoRadius: gf('aoRad'), aoBias: gf('aoBias'),
     aoSamples: gi('aoSamp'), aoBlur: gi('aoBlur'), msaa: gi('msaa')
   }, cPal);
@@ -672,6 +691,8 @@ function drawFramed(f) {
   S.vp = multiply(S.proj, S.view);
   const ndc = projectPoint(S.vp, [0, 0, -gf('lightZ')]) || [0, 0];
   S.axis = [ndc[0] * f.aspect * 0.5, ndc[1] * 0.5];
+  const ga = glowAxes(S.vp, S.copies, f.aspect);
+  S.axes = ga.axes; S.axisN = ga.n;
   R.draw(f.sw, f.sh, S);
 }
 
