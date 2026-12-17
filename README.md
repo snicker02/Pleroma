@@ -550,6 +550,12 @@ MIT — see [LICENSE](LICENSE).
 ## Changelog
 
 ### 0.14.0
+- **FIELD OF VIEW reaches 6°** instead of stopping at 25°. There is no dolly
+  in this engine — the camera sits on the tunnel axis and `PIVOT`/rotation
+  only aim it — so field of view is the only magnification, and 25° was not
+  enough to get close to anything. To zoom into an off-centre detail: leave
+  `PIVOT` at 0, aim with `ORIENTATION`'s X/Y rotation, then wind the field of
+  view down. 8° is roughly three times the reach of the old minimum.
 - **Presets** — eight named bundles in a Presets panel, with COPY/PASTE of all
   settings as JSON. Each preset resets to defaults first, so it always lands
   on the same image whatever was set before it.
