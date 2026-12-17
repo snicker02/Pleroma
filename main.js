@@ -3,16 +3,16 @@
    UI binding, camera, and the frame loop. All geometry lives in engine/.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.6.0';
-import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.6.0';
-import { TPMS_NAMES } from './engine/tpms.js?v=2.6.0';
-import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT, MOTIF_NAMES } from './engine/atlas.js?v=2.6.0';
-import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.6.0';
-import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.6.0';
-import { createRenderer }         from './engine/render.js?v=2.6.0';
-import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.6.0';
+import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.7.0';
+import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.7.0';
+import { TPMS_NAMES } from './engine/tpms.js?v=2.7.0';
+import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT, MOTIF_NAMES } from './engine/atlas.js?v=2.7.0';
+import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.7.0';
+import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.7.0';
+import { createRenderer }         from './engine/render.js?v=2.7.0';
+import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.7.0';
 import { perspective, multiply, viewEuler, projectPoint,
-         mat3Euler, m3apply } from './engine/mat4.js?v=2.6.0';
+         mat3Euler, m3apply } from './engine/mat4.js?v=2.7.0';
 
 const g  = id => document.getElementById(id);
 const gf = id => parseFloat(g(id).value);
@@ -278,7 +278,11 @@ function scene(w, h) {
 
   return Object.assign({
     vp, view, proj, viewR: mat3of(view), axis, eye,
-    phase, lambda, mu,
+    /* POSITION is a static offset on the animated phase, so the view can
+       be parked anywhere along the flight path instead of only being
+       watched going past. It is an offset on a 1-periodic quantity, so
+       it cannot break the loop. */
+    phase: phase + gf('pos'), lambda, mu,
     R0: gf('R0'), D0: 1.0, S0: gf('S0'),
     twist: gf('twist'), spin: roll, rings: gi('rings'),
     ribStart: ribStart, ribSpan: ribSpan,
@@ -293,7 +297,8 @@ function scene(w, h) {
     atlasN: ATLAS_N, texMix: gf('texMix'), debug: (window.__dbgMode|0),
     ink: gf('ink'), edge: gf('edge'), flat: gf('flat'),
     shellDome: gf('shellDome'), tpmsCell: gf('tpmsCell'),
-    tpmsShift: gf('tpmsShift'), tpmsStretch: gf('tpmsStretch'),
+    tpmsShift: [gf('tpmsShift'), gf('tpmsShiftY'), gf('tpmsShiftZ')],
+    tpmsStretch: gf('tpmsStretch'),
     glowI: gf('glowI'), glowR: gf('glowR'), stars: gf('stars'),
     vig: gf('vig'), seed: gi('seed'),
     copies: cps, axes: ga.axes, axisN: ga.n,
@@ -377,6 +382,72 @@ cv.addEventListener('touchmove', e => {
 }, { passive: false });
 cv.addEventListener('touchend', () => drag = false);
 
+/* ── zoom, fly and pan ─────────────────────────────────────────────────────
+   Dragging only ever turned the view. There was no wheel at all on desktop,
+   no way to move sideways, and FLY SPEED could only animate — with it at 0
+   the view was stuck wherever the animation happened to stop, because
+   nothing exposed the phase itself. These three gaps are why navigating the
+   surface meant typing numbers into sliders.
+
+   wheel            zoom (field of view)
+   shift + wheel    fly forward and back along the path
+   right-drag       pan across the cell (surface only; see below)
+   W / S            fly forward and back
+   A / D, R / F     pan across and up
+   [ / ]            zoom out and in
+
+   Panning moves the camera WITHIN the periodic cell rather than through the
+   world: the surface fills space, so there is no outside to travel to, and
+   a cell offset is the only movement that means anything. For the tunnel
+   tiers the camera sits on the axis by construction, so panning does not
+   apply to them and the keys simply do nothing there. */
+function bump(id, delta, lo, hi, wrap) {
+  const el = g(id); if (!el) return;
+  let v = parseFloat(el.value) + delta;
+  if (wrap) v = ((v % 1) + 1) % 1; else v = Math.max(lo, Math.min(hi, v));
+  el.value = v; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change'));
+}
+
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const step = Math.sign(e.deltaY);
+  if (e.shiftKey) bump('pos', step * 0.01, 0, 1, true);
+  else            bump('fov', step * 2, 6, 110);
+}, { passive: false });
+
+/* right-drag pans; the context menu would otherwise eat the gesture */
+cv.addEventListener('contextmenu', e => e.preventDefault());
+let pan = false, px = 0, py = 0;
+cv.addEventListener('mousedown', e => {
+  if (e.button !== 2 && e.button !== 1) return;
+  pan = true; drag = false; px = e.clientX; py = e.clientY; e.preventDefault();
+});
+window.addEventListener('mouseup', e => { if (e.button === 2 || e.button === 1) pan = false; });
+window.addEventListener('mousemove', e => {
+  if (!pan) return;
+  bump('tpmsShift',  -(e.clientX - px) * 0.002, 0, 1, true);
+  bump('tpmsShiftY', -(e.clientY - py) * 0.002, 0, 1, true);
+  px = e.clientX; py = e.clientY;
+});
+
+window.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+  const k = e.key.toLowerCase();
+  const map = {
+    w: () => bump('pos', -0.01, 0, 1, true),
+    s: () => bump('pos',  0.01, 0, 1, true),
+    a: () => bump('tpmsShift',  -0.02, 0, 1, true),
+    d: () => bump('tpmsShift',   0.02, 0, 1, true),
+    r: () => bump('tpmsShiftY',  0.02, 0, 1, true),
+    f: () => bump('tpmsShiftY', -0.02, 0, 1, true),
+    '[': () => bump('fov',  2, 6, 110),
+    ']': () => bump('fov', -2, 6, 110)
+  };
+  if (map[k]) { e.preventDefault(); map[k](); }
+});
+
 /* ── slider readouts ── */
 function sl(id, dp) {
   const el = g(id), out = g(id + 'v');
@@ -398,7 +469,8 @@ const DP = {
   bandThick:3,
   aoBias:3,
   rotX:0, rotY:0, rotZ:0, spinX:1, spinY:1, spinZ:1, pivot:1, tileU:0, tileV:0,
-  q:2, glowR:2, fly:2, shellStep:2, S0:3, ribWobble:3
+  q:2, glowR:2, fly:2, shellStep:2, S0:3, ribWobble:3, pos:3,
+  tpmsShift:2, tpmsShiftY:2, tpmsShiftZ:2
 };
 ['rings','spokes','shells','shellStep','q','funnel','twist','R0','S0','brick',
  'variety','depth','branches','contraction','orbit','branchTilt','levelSpin','selfSim',
@@ -411,7 +483,7 @@ const DP = {
  'bands','bandR','bandP','bandQ','bandTube','bandWidth','bandThick','bandStep',
  'discs','discR','discSpread','discScale','discForm',
  'shell','shellDome','tpms','tpmsKind','tpmsGrid','tpmsCell','tpmsDepth','tpmsMotif',
- 'tpmsLevel','tpmsRes','tpmsShift','tpmsStretch',
+ 'tpmsLevel','tpmsRes','tpmsShift','tpmsShiftY','tpmsShiftZ','tpmsStretch','pos',
  'key','fill','amb','spec','shine','rimI','fog','lightZ','glowI','glowR',
  'stars','vig','fov','fly','roll','seed','bandFreq','bandDepth','bandBias',
  'rotX','rotY','rotZ','spinX','spinY','spinZ','pivot','texMix','tileU','tileV',
@@ -674,7 +746,8 @@ const DEFAULTS = {
   discs:'0', discR:'2.4', discSpread:'1.4', discScale:'0.9', discForm:'0',
   shell:'0', shellDome:'0.35',
   tpms:'0', tpmsKind:'0', tpmsGrid:'3', tpmsCell:'2.2', tpmsDepth:'16', tpmsMotif:'-1',
-  tpmsLevel:'0', tpmsRes:'24', tpmsShift:'0.25', tpmsStretch:'1'
+  tpmsLevel:'0', tpmsRes:'24', tpmsShift:'0.25', tpmsShiftY:'0', tpmsShiftZ:'0',
+  tpmsStretch:'1', pos:'0'
 };
 g('resetBtn').addEventListener('click', () => {
   Object.entries(DEFAULTS).forEach(([k, v]) => {

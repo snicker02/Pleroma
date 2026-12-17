@@ -549,6 +549,25 @@ MIT — see [LICENSE](LICENSE).
 
 ## Changelog
 
+### 2.7.0
+- **Zoom, fly and pan.** Dragging only ever turned the view: there was no
+  mouse wheel at all on desktop, no way to move sideways, and FLY SPEED could
+  only animate — with it at 0 the view was stuck wherever the animation
+  happened to stop, because nothing exposed the phase itself.
+  - **wheel** — zoom (field of view)
+  - **shift + wheel** — fly forward and back
+  - **right-drag** — pan across the cell
+  - **W / S** fly, **A / D** and **R / F** pan, **[ / ]** zoom
+- **POSITION** — park anywhere along the flight path instead of only watching
+  it go past. A static offset on the animated phase, so it cannot break the
+  seamless loop.
+- **CHANNEL OFFSET Y and Z** join X, so the camera can move in all three axes
+  within the cell.
+  Panning moves the camera *within the periodic cell* rather than through the
+  world: the surface fills space, so there is no outside to travel to and a
+  cell offset is the only movement that means anything. The tunnel tiers put
+  the camera on the axis by construction, so panning does not apply to them.
+
 ### 2.6.0
 - **Ten surface families**, up from five: gyroid, Schwarz P, diamond,
   Neovius, I-WP, F-RD, Fischer-Koch S, split P, double gyroid, lidinoid.
