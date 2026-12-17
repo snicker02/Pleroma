@@ -173,7 +173,7 @@ uniform float uCageStep;   /* rings between cages; 1 = one per ring   */
 uniform float uCageTwist;  /* cage rotation per ring                   */
 uniform float uShellDome;  /* how far the shell's cells bulge inward   */
 uniform float uTpmsCell;   /* edge length of one periodic cell         */
-uniform float uTpmsShift;  /* where in the cell the camera sits        */
+uniform vec3  uTpmsShift;  /* where in the cell the camera sits        */
 uniform float uTpmsStretch;/* cell elongation down the view axis       */
 uniform float uBandStep;   /* rings between woven bands                */
 out vec3  vN, vW, vL, vNV;
@@ -370,7 +370,7 @@ void main(){
        and the spacing by the same factor, so copies still meet exactly: any
        stretch that did not do both would tear the membrane open. */
     float st = max(uTpmsStretch, 0.05);
-    world = (aPos - vec3(uTpmsShift, 0.0, 0.0)) * vec3(cs, cs, cs * st)
+    world = (aPos - uTpmsShift) * vec3(cs, cs, cs * st)
           + vec3(iB.x, iB.y, 0.0) * cs + axial * (e * cs * st);
     nrm   = aNrm;
   } else if (shell) {
@@ -1023,7 +1023,8 @@ void main(){
     gl.uniform1f(ORNU.uTexMix, S.texMix);
     gl.uniform1f(ORNU.uShellDome, S.shellDome == null ? 0.35 : S.shellDome);
     gl.uniform1f(ORNU.uTpmsCell, S.tpmsCell == null ? 2.2 : S.tpmsCell);
-    gl.uniform1f(ORNU.uTpmsShift, S.tpmsShift == null ? 0.25 : S.tpmsShift);
+    { const o = S.tpmsShift || [0.25, 0, 0];
+      gl.uniform3f(ORNU.uTpmsShift, o[0], o[1], o[2]); }
     gl.uniform1f(ORNU.uTpmsStretch, S.tpmsStretch == null ? 1 : S.tpmsStretch);
     gl.uniform1f(ORNU.uInk,  S.ink);
     gl.uniform1f(ORNU.uEdge, S.edge);
