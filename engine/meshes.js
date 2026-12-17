@@ -236,6 +236,7 @@ export const TUBE_MESH = 16;
 export let STRUT_MESHES = [];   /* filled from MESH_DEFS below */
 export let BAND_MESH = -1;      /* the woven-band strap                 */
 export let PLATE_MESHES = [];   /* flat medallions for the disc field    */
+export let SHEET_MESHES = [];   /* open curved drapery sheets            */
 
 /* ── swept-tube template ──────────────────────────────────────────────────
    Mesh 16 is not a cylinder. It is a parametric grid: aPos carries
@@ -404,6 +405,87 @@ function sweptPrismTemplate(sides) {
 /* Mesh table. 0..15 wall forms, 16 the round tube, 17..30 further wall
    forms, 31..34 the prism bars. Indices below 17 are frozen: lattice.js
    and the saved FORM SET lists refer to them by number. */
+/* ── sheet template ───────────────────────────────────────────────────────
+   A broad, thin, curved patch: the drapery the reference artwork is built
+   from. Every other form here is a lathe — a closed solid of revolution —
+   and no amount of them reads as a sheet.
+
+   Open surface, no thickness. The renderer never enables CULL_FACE and the
+   fragment shader already flips the normal on a back face, so one layer is
+   visible and correctly lit from both sides. Giving it a thickness would
+   double the vertex count to hide an edge that is a fraction of a pixel.
+
+   UVs span the whole patch (0..1 both ways), which is the point: a lathe
+   wraps its u around the axis, so a motif meets itself at the seam, while
+   a sheet carries one unbroken print across its full width and length.
+
+   `zon` is the zone value the material mixes body and accent with. Raising
+   it toward the border puts an accent hem around each sheet, the banded
+   edge the references draw on every overlapping form.  */
+function sheetTemplate({ kind = 'arc', curv = 0.55, segs = 28, rows = 18,
+                         fold = 3, amp = 0.2, taper = 0 }) {
+  const R = rows + 1, C = segs + 1;
+  const n = R * C;
+  const pos = new Float32Array(n * 3);
+  const nrm = new Float32Array(n * 3);
+  const zon = new Float32Array(n);
+  const uv  = new Float32Array(n * 2);
+
+  for (let i = 0; i < R; i++) {
+    const v = i / (R - 1), sv = v * 2 - 1;        /* -1..1 along  */
+    for (let j = 0; j < C; j++) {
+      const u = j / (C - 1), su = u * 2 - 1;      /* -1..1 across */
+      let x = su * (1 - taper * Math.abs(sv)), y = 0, z = sv;
+
+      if (kind === 'curl') {
+        /* roll along the length. r is chosen so that as curv tends to 0 the
+           arc length is preserved and the patch flattens continuously
+           instead of collapsing to a point. */
+        const a = sv * curv * Math.PI;
+        const r = 1 / (curv * Math.PI + 1e-6);
+        y = r * (1 - Math.cos(a));
+        z = r * Math.sin(a);
+      } else if (kind === 'saddle') {
+        y = curv * (su * su - sv * sv);
+      } else if (kind === 'fold') {
+        y = amp * Math.sin(fold * Math.PI * su) + curv * 0.3 * (1 - sv * sv);
+      } else {                                     /* 'arc' */
+        y = curv * (1 - su * su);
+      }
+
+      const k = i * C + j;
+      pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z;
+      uv[k * 2] = u;  uv[k * 2 + 1] = v;
+      const e = Math.max(Math.abs(su), Math.abs(sv));
+      zon[k] = Math.pow(e, 6);                     /* accent hem at the rim */
+    }
+  }
+
+  const idx = [];
+  for (let i = 0; i < R - 1; i++)
+    for (let j = 0; j < C - 1; j++) {
+      const a = i * C + j, b = i * C + j + 1,
+            c = (i + 1) * C + j + 1, d = (i + 1) * C + j;
+      idx.push(a, b, c, a, c, d);
+    }
+
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
+    const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
+    const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    nrm[a] += nx; nrm[a + 1] += ny; nrm[a + 2] += nz;
+    nrm[b] += nx; nrm[b + 1] += ny; nrm[b + 2] += nz;
+    nrm[c] += nx; nrm[c + 1] += ny; nrm[c + 2] += nz;
+  }
+  for (let k = 0; k < n; k++) {
+    const o = k * 3, L = Math.hypot(nrm[o], nrm[o + 1], nrm[o + 2]);
+    if (L > 1e-9) { nrm[o] /= L; nrm[o + 1] /= L; nrm[o + 2] /= L; }
+    else { nrm[o] = 0; nrm[o + 1] = 1; nrm[o + 2] = 0; }
+  }
+  return { pos, nrm, zon, uv, idx: new Uint32Array(idx) };
+}
+
 export const MESH_DEFS = [
   { name:'dome',      profile:P.dome,    rows:11, segs:18 },
   { name:'bead',      profile:P.bead,    rows:10, segs:14 },
@@ -484,7 +566,13 @@ export const MESH_DEFS = [
      nearly two-dimensional for the printed motif to be the whole of it. */
   { name:'plateRound', profile:P.plate,  rows:7,  segs:40 },           /* 55 */
   { name:'plateScallop',profile:P.plate, rows:7,  segs:64, lobes:16, lobeAmp:.07, lobePow:1 },
-  { name:'plateCog',   profile:P.plate,  rows:7,  segs:72, lobes:24, lobeAmp:.09, lobePow:.3 }
+  { name:'plateCog',   profile:P.plate,  rows:7,  segs:72, lobes:24, lobeAmp:.09, lobePow:.3 },
+
+  /* ── drapery: open curved sheets, the reference artwork's main form ── */
+  { name:'sheetArc',   sheet:{ kind:'arc',    curv:.55, segs:28, rows:18 } },
+  { name:'sheetCurl',  sheet:{ kind:'curl',   curv:.55, segs:28, rows:22 } },
+  { name:'sheetSaddle',sheet:{ kind:'saddle', curv:.50, segs:28, rows:20 } },
+  { name:'sheetFold',  sheet:{ kind:'fold',   curv:.40, amp:.22, fold:3, segs:40, rows:18 } }
 ];
 
 /** Mesh index of each prism bar, by side count. 0 = the round tube. */
@@ -499,6 +587,7 @@ export const SWEEP_SAMPLES = { tube: TUBE_ALONG, prism: PRISM_ALONG };
 STRUT_MESHES = MESH_DEFS.map((d, i) => d.strut ? i : -1).filter(i => i >= 0);
 BAND_MESH = MESH_DEFS.findIndex(d => d.band);
 PLATE_MESHES = MESH_DEFS.map((d, i) => /^plate/.test(d.name) ? i : -1).filter(i => i >= 0);
+SHEET_MESHES = MESH_DEFS.map((d, i) => /^sheet/.test(d.name) ? i : -1).filter(i => i >= 0);
 
 export function buildMeshes() {
   return MESH_DEFS.map(d => {
@@ -506,6 +595,7 @@ export function buildMeshes() {
     if (d.prism) return { name: d.name, ...sweptPrismTemplate(d.prism) };
     if (d.strut) return { name: d.name, ...strutMesh(d.strut) };
     if (d.band)  return { name: d.name, ...bandTemplate() };
+    if (d.sheet) return { name: d.name, ...sheetTemplate(d.sheet) };
     const profile = d.ring  ? ringProfile(d.ring[0], d.ring[1], d.ring[2])
                   : d.raw   ? d.profile
                             : smoothProfile(d.profile, d.rows);
@@ -561,6 +651,9 @@ export const MESH_SETS = [
 export let SHEET_SETS = [];
 SHEET_SETS = [
   { name: 'SHEETS',          idx: PLATE_MESHES.slice() },
-  { name: 'SHEETS & BEADS',  idx: PLATE_MESHES.concat([1, 3, 12]) }
+  { name: 'SHEETS & BEADS',  idx: PLATE_MESHES.concat([1, 3, 12]) },
+  { name: 'DRAPERY',         idx: SHEET_MESHES.slice() },
+  { name: 'DRAPERY & BEADS', idx: SHEET_MESHES.concat([1, 3, 12]) },
+  { name: 'DRAPERY & PLATES',idx: SHEET_MESHES.concat(PLATE_MESHES) }
 ];
 MESH_SETS.push(...SHEET_SETS);
