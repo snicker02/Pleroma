@@ -38,6 +38,12 @@ const TAU = Math.PI * 2;
 /* Each entry: the field, and its analytic gradient.
    f = 0 is the surface; a non-zero LEVEL offsets it, which thickens one
    channel and thins the other — still periodic, no longer minimal. */
+/* Wrap a coordinate into one period, centred on zero. The smooth families are
+   sums of sines and are periodic for free; the angular ones below are built
+   from abs() and max() of the raw coordinate, so they have to be folded by
+   hand or they would not repeat. */
+const wrap = t => t - TAU * Math.round(t / TAU);
+
 export const TPMS_DEFS = [
   {
     name: 'GYROID',
@@ -120,6 +126,53 @@ export const TPMS_DEFS = [
                           + Math.sin(2*z) * Math.sin(y) * Math.cos(x))
                   - (Math.cos(2*x) * Math.cos(2*y) + Math.cos(2*y) * Math.cos(2*z)
                    + Math.cos(2*z) * Math.cos(2*x)),
+    g: null
+  },
+  {
+    /* ── angular families ───────────────────────────────────────────────
+       Everything above is a sum of sines, so it is smooth everywhere by
+       construction — there is no setting that makes a gyroid crystalline.
+       These are built from abs() and max() instead, so their level sets are
+       flat faces meeting at hard edges.
+
+       Each is sized so neighbouring cells MERGE rather than sit apart: an
+       octahedron of half-period radius gives a box of separate shells, and
+       the whole point here is one connected structure. The constants below
+       are past that threshold.
+
+       Gradients are differenced, not derived: these fields are not smooth,
+       so an "exact" gradient is undefined on the creases anyway. Turn on
+       FACET to shade them from true face normals. */
+    name: 'OCTAHEDRA',
+    f: (x, y, z) => Math.abs(wrap(x)) + Math.abs(wrap(y)) + Math.abs(wrap(z)) - 3.3,
+    g: null
+  },
+  {
+    name: 'CUBES',
+    f: (x, y, z) => Math.max(Math.abs(wrap(x)), Math.abs(wrap(y)), Math.abs(wrap(z))) - 2.3,
+    g: null
+  },
+  {
+    name: 'CUBIC FRAME',
+    f: (x, y, z) => {
+      const a = Math.abs(wrap(x)), b = Math.abs(wrap(y)), c = Math.abs(wrap(z));
+      return Math.min(Math.max(b, c), Math.max(c, a), Math.max(a, b)) - 1.0;
+    },
+    g: null
+  },
+  {
+    name: 'KELVIN CELL',
+    f: (x, y, z) => {
+      const a = Math.abs(wrap(x)), b = Math.abs(wrap(y)), c = Math.abs(wrap(z));
+      return Math.max(a + b + c - 3.9, a - 2.5, b - 2.5, c - 2.5);
+    },
+    g: null
+  },
+  {
+    name: 'FACETED GYROID',
+    f: (x, y, z) => Math.max(Math.sin(x) * Math.cos(y),
+                             Math.sin(y) * Math.cos(z),
+                             Math.sin(z) * Math.cos(x)) - 0.2,
     g: null
   },
   {
@@ -210,8 +263,26 @@ export function buildTPMS({ kind = 0, res = 24, level = 0 } = {}) {
         cellV[(i * G + j) * G + k] = pos.length / 3;
         pos.push(gx / TAU - 0.5, gy / TAU - 0.5, gz / TAU - 0.5);
 
-        const [nx, ny, nz] = grad(def, gx, gy, gz);
-        const L = Math.hypot(nx, ny, nz) || 1;
+        /* The angular fields are built from min/max, so they have plateaus
+           where a central difference cancels to exactly zero and the vertex
+           would get a (0,0,0) normal — a black facet, and a NaN once
+           anything normalises it downstream. Widen the step first, since a
+           plateau at one scale usually has a slope at a larger one, and only
+           then fall back to the outward direction from the cell centre,
+           which for a closed cell is always a reasonable guess. */
+        let [nx, ny, nz] = grad(def, gx, gy, gz);
+        let L = Math.hypot(nx, ny, nz);
+        if (L < 1e-8) {
+          const h = 0.08;
+          nx = def.f(gx + h, gy, gz) - def.f(gx - h, gy, gz);
+          ny = def.f(gx, gy + h, gz) - def.f(gx, gy - h, gz);
+          nz = def.f(gx, gy, gz + h) - def.f(gx, gy, gz - h);
+          L = Math.hypot(nx, ny, nz);
+        }
+        if (L < 1e-8) {
+          nx = gx - Math.PI; ny = gy - Math.PI; nz = gz - Math.PI;
+          L = Math.hypot(nx, ny, nz) || 1;
+        }
         nrm.push(nx / L, ny / L, nz / L);
 
         /* planar UVs on the cell: the print tiles with the lattice, so a

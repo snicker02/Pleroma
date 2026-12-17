@@ -3,16 +3,16 @@
    UI binding, camera, and the frame loop. All geometry lives in engine/.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.7.0';
-import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.7.0';
-import { TPMS_NAMES } from './engine/tpms.js?v=2.7.0';
-import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT, MOTIF_NAMES } from './engine/atlas.js?v=2.7.0';
-import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.7.0';
-import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.7.0';
-import { createRenderer }         from './engine/render.js?v=2.7.0';
-import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.7.0';
+import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.8.0';
+import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.8.0';
+import { TPMS_NAMES } from './engine/tpms.js?v=2.8.0';
+import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT, MOTIF_NAMES } from './engine/atlas.js?v=2.8.0';
+import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.8.0';
+import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.8.0';
+import { createRenderer }         from './engine/render.js?v=2.8.0';
+import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.8.0';
 import { perspective, multiply, viewEuler, projectPoint,
-         mat3Euler, m3apply } from './engine/mat4.js?v=2.7.0';
+         mat3Euler, m3apply } from './engine/mat4.js?v=2.8.0';
 
 const g  = id => document.getElementById(id);
 const gf = id => parseFloat(g(id).value);
@@ -298,7 +298,7 @@ function scene(w, h) {
     ink: gf('ink'), edge: gf('edge'), flat: gf('flat'),
     shellDome: gf('shellDome'), tpmsCell: gf('tpmsCell'),
     tpmsShift: [gf('tpmsShift'), gf('tpmsShiftY'), gf('tpmsShiftZ')],
-    tpmsStretch: gf('tpmsStretch'),
+    tpmsStretch: gf('tpmsStretch'), facet: gi('facet'),
     glowI: gf('glowI'), glowR: gf('glowR'), stars: gf('stars'),
     vig: gf('vig'), seed: gi('seed'),
     copies: cps, axes: ga.axes, axisN: ga.n,
@@ -483,7 +483,7 @@ const DP = {
  'bands','bandR','bandP','bandQ','bandTube','bandWidth','bandThick','bandStep',
  'discs','discR','discSpread','discScale','discForm',
  'shell','shellDome','tpms','tpmsKind','tpmsGrid','tpmsCell','tpmsDepth','tpmsMotif',
- 'tpmsLevel','tpmsRes','tpmsShift','tpmsShiftY','tpmsShiftZ','tpmsStretch','pos',
+ 'tpmsLevel','tpmsRes','tpmsShift','tpmsShiftY','tpmsShiftZ','tpmsStretch','pos','facet',
  'key','fill','amb','spec','shine','rimI','fog','lightZ','glowI','glowR',
  'stars','vig','fov','fly','roll','seed','bandFreq','bandDepth','bandBias',
  'rotX','rotY','rotZ','spinX','spinY','spinZ','pivot','texMix','tileU','tileV',
@@ -747,7 +747,7 @@ const DEFAULTS = {
   shell:'0', shellDome:'0.35',
   tpms:'0', tpmsKind:'0', tpmsGrid:'3', tpmsCell:'2.2', tpmsDepth:'16', tpmsMotif:'-1',
   tpmsLevel:'0', tpmsRes:'24', tpmsShift:'0.25', tpmsShiftY:'0', tpmsShiftZ:'0',
-  tpmsStretch:'1', pos:'0'
+  tpmsStretch:'1', pos:'0', facet:'0'
 };
 g('resetBtn').addEventListener('click', () => {
   Object.entries(DEFAULTS).forEach(([k, v]) => {

@@ -549,6 +549,21 @@ MIT — see [LICENSE](LICENSE).
 
 ## Changelog
 
+### 2.8.0
+- **Five angular surface families**: OCTAHEDRA, CUBES, CUBIC FRAME, KELVIN
+  CELL, FACETED GYROID. Everything before was a sum of sines and therefore
+  smooth everywhere — no setting made a gyroid crystalline. These are built
+  from abs() and max() instead, so their level sets are flat faces meeting at
+  hard edges. Each is sized past the point where neighbouring cells merge, so
+  the result is one connected structure rather than a box of separate shells.
+- **FACET** — shade from each triangle's own plane rather than the
+  interpolated vertex normal. Works on every form, including the smooth
+  families, so a gyroid can be made to read as cut crystal.
+- Fixed: a vertex whose field gradient cancelled to exactly zero got a
+  (0,0,0) normal and shaded black. Harmless for the smooth families, which
+  have no plateaus, but the angular ones are full of them. The gradient is
+  now retried at a wider step, then falls back to the outward direction.
+
 ### 2.7.0
 - **Zoom, fly and pan.** Dragging only ever turned the view: there was no
   mouse wheel at all on desktop, no way to move sideways, and FLY SPEED could
