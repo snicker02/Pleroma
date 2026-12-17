@@ -3,16 +3,16 @@
    UI binding, camera, and the frame loop. All geometry lives in engine/.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.9.0';
-import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.9.0';
-import { TPMS_NAMES } from './engine/tpms.js?v=2.9.0';
-import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT, MOTIF_NAMES } from './engine/atlas.js?v=2.9.0';
-import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.9.0';
-import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.9.0';
-import { createRenderer }         from './engine/render.js?v=2.9.0';
-import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.9.0';
+import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.10.0';
+import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.10.0';
+import { TPMS_NAMES } from './engine/tpms.js?v=2.10.0';
+import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT, MOTIF_NAMES } from './engine/atlas.js?v=2.10.0';
+import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.10.0';
+import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.10.0';
+import { createRenderer }         from './engine/render.js?v=2.10.0';
+import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.10.0';
 import { perspective, multiply, viewEuler, projectPoint,
-         mat3Euler, m3apply } from './engine/mat4.js?v=2.9.0';
+         mat3Euler, m3apply } from './engine/mat4.js?v=2.10.0';
 
 const g  = id => document.getElementById(id);
 const gf = id => parseFloat(g(id).value);
@@ -280,7 +280,12 @@ function scene(w, h) {
   const cp = Math.cos(rx), sp = Math.sin(rx);
   const cyw = Math.cos(ry), syw = Math.sin(ry);
   /* camera-to-world "back" axis; eye = pivot + back * pz */
-  const eye = [ pz * syw * cp, -pz * sp, -pz + pz * cyw * cp ];
+  /* the orbit position, plus wherever the camera has been flown to. Every
+     tier is in world space, so one offset moves the whole scene together
+     instead of each tier having its own idea of movement. */
+  const eye = [ pz * syw * cp      + gf('camX'),
+                -pz * sp           + gf('camY'),
+                -pz + pz * cyw * cp + gf('camZ') ];
   const view = viewEuler(eye, rx, ry, rz);
   const vp = multiply(proj, view);
 
@@ -403,40 +408,68 @@ cv.addEventListener('touchmove', e => {
 }, { passive: false });
 cv.addEventListener('touchend', () => drag = false);
 
-/* ── zoom, fly and pan ─────────────────────────────────────────────────────
-   Dragging only ever turned the view. There was no wheel at all on desktop,
-   no way to move sideways, and FLY SPEED could only animate — with it at 0
-   the view was stuck wherever the animation happened to stop, because
-   nothing exposed the phase itself. These three gaps are why navigating the
-   surface meant typing numbers into sliders.
+/* ── one camera ────────────────────────────────────────────────────────────
+   Movement used to live in three places that did not agree: POSITION slid
+   the lattice, CHANNEL OFFSET moved only the surface, and PIVOT moved the
+   eye. A gesture therefore moved whichever system it happened to be wired
+   to, so some things moved and some did not depending on what was on — and
+   none of them was "walk towards what I am looking at".
 
-   wheel            zoom (field of view)
-   shift + wheel    fly forward and back along the path
-   right-drag       pan across the cell (surface only; see below)
-   W / S            fly forward and back
-   A / D, R / F     pan across and up
-   [ / ]            zoom out and in
+   There is now a single camera, in world space, and every gesture drives it.
+   Every tier is already in world coordinates, so they all move together.
 
-   Panning moves the camera WITHIN the periodic cell rather than through the
-   world: the surface fills space, so there is no outside to travel to, and
-   a cell offset is the only movement that means anything. For the tunnel
-   tiers the camera sits on the axis by construction, so panning does not
-   apply to them and the keys simply do nothing there. */
-function bump(id, delta, lo, hi, wrap) {
-  const el = g(id); if (!el) return;
-  let v = parseFloat(el.value) + delta;
-  if (wrap) v = ((v % 1) + 1) % 1; else v = Math.max(lo, Math.min(hi, v));
-  el.value = v; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change'));
+     left-drag      look around
+     right-drag     slide (pan)
+     wheel          move toward or away from what you are looking at
+     shift + wheel  field of view
+     W / S          forward / back        A / D  left / right
+     R / F          up / down             [ / ] field of view
+     Z              return to the origin
+
+   CHANNEL OFFSET and POSITION stay as sliders. They are not navigation:
+   CHANNEL OFFSET picks where in a repeating cell the structure sits, and
+   POSITION is the animation's own phase. Driving them from the mouse was
+   the mistake. */
+const DEGR = Math.PI / 180;
+function camBasis() {
+  const rx = gf('rotX') * DEGR, ry = gf('rotY') * DEGR, rz = gf('rotZ') * DEGR;
+  const cy = Math.cos(ry), sy = Math.sin(ry);
+  const cp = Math.cos(rx), sp = Math.sin(rx);
+  const cr = Math.cos(rz), sr = Math.sin(rz);
+  return {
+    right: [ cy*cr + sy*sp*sr,  cp*sr, -sy*cr + cy*sp*sr],
+    up:    [-cy*sr + sy*sp*cr,  cp*cr,  sy*sr + cy*sp*cr],
+    fwd:   [-sy*cp,             sp,    -cy*cp]          /* -back */
+  };
 }
+function camMove(axis, dist) {
+  if (!dist) return;
+  const b = camBasis()[axis];
+  for (let i = 0; i < 3; i++) {
+    const id = ['camX', 'camY', 'camZ'][i], el = g(id);
+    el.value = (parseFloat(el.value) + b[i] * dist).toFixed(3);
+    el.dispatchEvent(new Event('input'));
+  }
+}
+function camHome() {
+  for (const id of ['camX', 'camY', 'camZ']) {
+    const el = g(id); el.value = '0'; el.dispatchEvent(new Event('input'));
+  }
+}
+/* Step scales with field of view, so a narrow telephoto view creeps and a
+   wide one strides — otherwise zooming in makes every movement feel violent. */
+const camStep = () => 0.12 + gf('fov') * 0.012;
 
 cv.addEventListener('wheel', e => {
   e.preventDefault();
-  const step = Math.sign(e.deltaY);
-  if (e.shiftKey) bump('pos', step * 0.01, 0, 1, true);
-  else            bump('fov', step * 2, 6, 110);
+  const dir = -Math.sign(e.deltaY);
+  if (e.shiftKey) {
+    const el = g('fov');
+    el.value = Math.max(6, Math.min(110, parseFloat(el.value) - dir * 2));
+    el.dispatchEvent(new Event('input'));
+  } else camMove('fwd', dir * camStep() * 2);
 }, { passive: false });
 
-/* right-drag pans; the context menu would otherwise eat the gesture */
 cv.addEventListener('contextmenu', e => e.preventDefault());
 let pan = false, px = 0, py = 0;
 cv.addEventListener('mousedown', e => {
@@ -446,8 +479,9 @@ cv.addEventListener('mousedown', e => {
 window.addEventListener('mouseup', e => { if (e.button === 2 || e.button === 1) pan = false; });
 window.addEventListener('mousemove', e => {
   if (!pan) return;
-  bump('tpmsShift',  -(e.clientX - px) * 0.002, 0, 1, true);
-  bump('tpmsShiftY', -(e.clientY - py) * 0.002, 0, 1, true);
+  const k = camStep() * 0.06;
+  camMove('right', -(e.clientX - px) * k);
+  camMove('up',     (e.clientY - py) * k);
   px = e.clientX; py = e.clientY;
 });
 
@@ -455,18 +489,16 @@ window.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const t = e.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
-  const k = e.key.toLowerCase();
-  const map = {
-    w: () => bump('pos', -0.01, 0, 1, true),
-    s: () => bump('pos',  0.01, 0, 1, true),
-    a: () => bump('tpmsShift',  -0.02, 0, 1, true),
-    d: () => bump('tpmsShift',   0.02, 0, 1, true),
-    r: () => bump('tpmsShiftY',  0.02, 0, 1, true),
-    f: () => bump('tpmsShiftY', -0.02, 0, 1, true),
-    '[': () => bump('fov',  2, 6, 110),
-    ']': () => bump('fov', -2, 6, 110)
+  const d = camStep(), k = e.key.toLowerCase();
+  const act = {
+    w: () => camMove('fwd',    d),   s: () => camMove('fwd',   -d),
+    a: () => camMove('right', -d),   d: () => camMove('right',  d),
+    r: () => camMove('up',     d),   f: () => camMove('up',    -d),
+    z: camHome,
+    '[': () => { const el = g('fov'); el.value = Math.min(110, parseFloat(el.value) + 2); el.dispatchEvent(new Event('input')); },
+    ']': () => { const el = g('fov'); el.value = Math.max(6,  parseFloat(el.value) - 2); el.dispatchEvent(new Event('input')); }
   };
-  if (map[k]) { e.preventDefault(); map[k](); }
+  if (act[k]) { e.preventDefault(); act[k](); }
 });
 
 /* ── place a copy with the mouse ───────────────────────────────────────────
@@ -835,7 +867,8 @@ const DEFAULTS = {
   tpmsLevel:'0', tpmsRes:'24', tpmsShift:'0.25', tpmsShiftY:'0', tpmsShiftZ:'0',
   tpmsStretch:'1', pos:'0', facet:'0',
   tpmsTurnX:'0', tpmsTurnY:'0', tpmsTurnZ:'0', tpmsTwist:'0',
-  placeMode:'0', placeDepth:'6'
+  placeMode:'0', placeDepth:'6',
+  camX:'0', camY:'0', camZ:'0'
 };
 g('resetBtn').addEventListener('click', () => {
   Object.entries(DEFAULTS).forEach(([k, v]) => {
