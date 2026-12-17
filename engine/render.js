@@ -118,7 +118,8 @@ in vec2 a; void main(){ gl_Position=vec4(a,0.0,1.0); }`;
   const BG = prog(VQUAD,
 `#version 300 es
 precision highp float;
-uniform vec2  uRes, uAxis;
+uniform vec2  uRes, uAxis, uAxes[4];
+uniform int   uAxisN;
 uniform vec3  uVoid, uMid, uGlow;
 uniform float uGlowI, uGlowR, uStars, uSeed;
 layout(location=0) out vec4 oCol;
@@ -135,13 +136,18 @@ void main(){
     vec2 c=fract((uv+uSeed*.137)*70.)-.5;
     col+=vec3(.96,.94,.88)*b*uStars*smoothstep(.34,.0,length(c));
   }
-  col+=uGlow*exp(-r*r/max(uGlowR*uGlowR,1e-5))*uGlowI;
-  col+=uGlow*exp(-r/max(uGlowR*1.5,1e-4))*uGlowI*.15;
+  /* one core per copy: each tunnel is lit down its own axis */
+  for(int i=0;i<4;i++){
+    if(i>=uAxisN) break;
+    float ri=length(uv-uAxes[i]);
+    col+=uGlow*exp(-ri*ri/max(uGlowR*uGlowR,1e-5))*uGlowI;
+    col+=uGlow*exp(-ri/max(uGlowR*1.5,1e-4))*uGlowI*.15;
+  }
   oCol=vec4(col,1.0);
   /* alpha 0 marks "no geometry here" so AO never darkens the void */
   oNrm=vec4(0.5,0.5,1.0,0.0);
 }`, ['a']);
-  const BGU = U(BG, ['uRes','uAxis','uVoid','uMid','uGlow','uGlowI','uGlowR','uStars','uSeed']);
+  const BGU = U(BG, ['uRes','uAxis','uAxes[0]','uAxisN','uVoid','uMid','uGlow','uGlowI','uGlowR','uStars','uSeed']);
 
   /* ═══ 2 — instanced solid ornaments ═══ */
   const ORN = prog(
@@ -659,7 +665,8 @@ void main(){
 `#version 300 es
 precision highp float;
 uniform sampler2D uScene, uAO, uNrm;
-uniform vec2 uRes,uAxis;
+uniform vec2 uRes,uAxis,uAxes[4];
+uniform int  uAxisN;
 uniform vec3 uGlow;
 uniform float uGlowI,uGlowR,uVig,uAOStrength;
 uniform int  uTonemap, uDebug;
@@ -691,13 +698,18 @@ void main(){
      the core stays bright at the edge of frame */
   vec2 p=(gl_FragCoord.xy-uRes*.5)/uRes.y;
   float r=length(p-uAxis);
-  vec3 add=uGlow*exp(-r*r/max(uGlowR*uGlowR*2.4,1e-5))*uGlowI*.55;
-  add+=uGlow*exp(-r/max(uGlowR*1.9,1e-4))*uGlowI*.085;
+  vec3 add=vec3(0.0);
+  for(int i=0;i<4;i++){
+    if(i>=uAxisN) break;
+    float ri=length(p-uAxes[i]);
+    add+=uGlow*exp(-ri*ri/max(uGlowR*uGlowR*2.4,1e-5))*uGlowI*.55;
+    add+=uGlow*exp(-ri/max(uGlowR*1.9,1e-4))*uGlowI*.085;
+  }
   float vig=1.0-clamp(uVig*pow(length(p)*0.70,2.4),0.0,1.0);
 
   o=vec4(clamp(col*vig+add,0.0,1.0),1.0);
 }`, ['a']);
-  const POSTU = U(POST, ['uScene','uAO','uNrm','uRes','uAxis','uGlow','uGlowI','uGlowR',
+  const POSTU = U(POST, ['uScene','uAO','uNrm','uRes','uAxis','uAxes[0]','uAxisN','uGlow','uGlowI','uGlowR',
                          'uVig','uAOStrength','uTonemap','uDebug']);
 
   /* ── render targets ────────────────────────────────────────────────────
@@ -877,6 +889,8 @@ void main(){
     gl.useProgram(BG); gl.bindVertexArray(quadVao);
     gl.uniform2f(BGU.uRes, w, h);
     gl.uniform2f(BGU.uAxis, S.axis[0], S.axis[1]);
+    gl.uniform2fv(BGU['uAxes[0]'], S.axes || new Float32Array(8));
+    gl.uniform1i(BGU.uAxisN, S.axisN == null ? 1 : S.axisN);
     gl.uniform3fv(BGU.uVoid, S.cVoid);
     gl.uniform3fv(BGU.uMid, S.cMid);
     gl.uniform3fv(BGU.uGlow, S.cGlow);
@@ -1034,6 +1048,8 @@ void main(){
     gl.uniform1i(POSTU.uNrm, 3);
     gl.uniform2f(POSTU.uRes, w, h);
     gl.uniform2f(POSTU.uAxis, S.axis[0], S.axis[1]);
+    gl.uniform2fv(POSTU['uAxes[0]'], S.axes || new Float32Array(8));
+    gl.uniform1i(POSTU.uAxisN, S.axisN == null ? 1 : S.axisN);
     gl.uniform3fv(POSTU.uGlow, S.cGlow);
     gl.uniform1f(POSTU.uGlowI, S.glowI);
     gl.uniform1f(POSTU.uGlowR, S.glowR);

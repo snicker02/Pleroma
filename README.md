@@ -549,6 +549,18 @@ MIT — see [LICENSE](LICENSE).
 
 ## Changelog
 
+### 2.2.0
+- **One glow per copy.** Each copy is its own tunnel with its own vanishing
+  point, but the bright core is a screen-space effect and only ever followed
+  the first — so every other copy receded into an unlit hole. The reference
+  imagery leans on exactly this: two or more focal areas in one frame. Raise
+  COPIES to 2 and turn the copy (TURN X/Y) to place the second core.
+  A copy whose vanishing point falls behind the camera is dropped rather than
+  smeared across the frame.
+  Note that separation comes from TURN, not OFFSET: the vanishing point sits
+  60 units away, so even a large offset moves it only a fraction of a degree,
+  while about 16 degrees of turn puts the second core halfway to the frame edge.
+
 ### 2.1.0
 - **Drapery sheets** — `DRAPERY`, `DRAPERY & BEADS`, `DRAPERY & PLATES` form
   sets. Open curved surfaces (arc, curl, saddle, fold) rather than solids of

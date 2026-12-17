@@ -54,7 +54,7 @@ function start() {
     return { id: 'ps' + i, title: t, icon: (ICONS.find(([re]) => re.test(t)) || [0, 'dot'])[1], el: s };
   });
   const kit = window.SnickerKit.create({
-    app: 'Pleroma', version: '2.1.0',
+    app: 'Pleroma', version: '2.2.0',
     viewer: $('stage'),
     sections,
     presets: false,
