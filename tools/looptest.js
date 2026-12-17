@@ -9,7 +9,8 @@ const srv=http.createServer((rq,rs)=>{
   rs.end(fs.readFileSync(f));
 });
 (async()=>{
-  await new Promise(r=>srv.listen(8810,r));
+  await new Promise(r=>srv.listen(0, r));
+  const PORT = srv.address().port;
   const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const p=await b.newPage({viewport:{width:320,height:560}});
   /* Block every off-site request. The page pulls snicker-kit, the shared
@@ -30,7 +31,7 @@ const srv=http.createServer((rq,rs)=>{
        and discs on reported the baseline 17 draws until this was added. */
     try { localStorage.setItem('pleroma.confirm', '0'); } catch (_) {}
   });
-await p.goto('http://localhost:8810/index.html');
+await p.goto('http://localhost:'+PORT+'/index.html');
   await p.waitForTimeout(3000);
   await p.evaluate(()=>{
     const extra = JSON.parse(window.__loopTweaks||'{}');
