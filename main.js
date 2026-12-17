@@ -3,15 +3,15 @@
    UI binding, camera, and the frame loop. All geometry lives in engine/.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.4.0';
-import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.4.0';
-import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT } from './engine/atlas.js?v=2.4.0';
-import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.4.0';
-import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.4.0';
-import { createRenderer }         from './engine/render.js?v=2.4.0';
-import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.4.0';
+import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.4.1';
+import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.4.1';
+import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT } from './engine/atlas.js?v=2.4.1';
+import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.4.1';
+import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.4.1';
+import { createRenderer }         from './engine/render.js?v=2.4.1';
+import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.4.1';
 import { perspective, multiply, viewEuler, projectPoint,
-         mat3Euler, m3apply } from './engine/mat4.js?v=2.4.0';
+         mat3Euler, m3apply } from './engine/mat4.js?v=2.4.1';
 
 const g  = id => document.getElementById(id);
 const gf = id => parseFloat(g(id).value);
@@ -406,7 +406,19 @@ const STRUCT = ['rings','spokes','shells','shellStep','brick','mset','variety',
   'cageType','cageR','cageStruts','cageStrut','cageStrutR','cageVertForm',
   'cageVertScale','cageMid',
   'bands','bandR','bandP','bandQ','bandTube','bandWidth','bandThick',
-  'discs','discR','discSpread','discScale','discForm'];
+  'discs','discR','discSpread','discScale','discForm',
+  /* Anything buildLattice reads belongs here or its slider does nothing: the
+     value changes and no instance buffer is ever rebuilt to notice. SHELL
+     shipped in 2.3.0 missing from this list, so the only way to turn it on
+     was PASTE, which calls rebuildLattice() itself at the end. tools/
+     structcheck.js now fails the build on any lattice parameter that is not
+     listed here. Uniform-only controls (shellDome, tpmsCell, ink, flat …)
+     must NOT be added: they are live and a rebuild would only cost time. */
+  'shell', 'tpms', 'tpmsKind', 'tpmsGrid',
+  /* These two are uniforms as well as lattice parameters, which is why the
+     omission hid: the shader half updated live while the bead placement
+     along the wobble never did until some other control forced a rebuild. */
+  'ribWobble', 'ribHarm'];
 STRUCT.forEach(id => {
   g(id).addEventListener('input',  rebuildLatticeQ);
   g(id).addEventListener('change', rebuildLatticeQ);
