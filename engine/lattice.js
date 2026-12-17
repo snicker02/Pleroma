@@ -54,8 +54,8 @@
       visible when it changes. looptest.js checks this.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { cage, quatYTo } from './polyhedra.js?v=2.4.1';
-import { STRUT_MESHES, BAND_MESH, PLATE_MESHES, SHELL_MESH, SHELL_CELLS, TPMS_MESHES } from './meshes.js?v=2.4.1';
+import { cage, quatYTo } from './polyhedra.js?v=2.4.2';
+import { STRUT_MESHES, BAND_MESH, PLATE_MESHES, SHELL_MESH, SHELL_CELLS, TPMS_MESHES } from './meshes.js?v=2.4.2';
 
 const TAU = Math.PI * 2;
 
@@ -106,7 +106,8 @@ export function buildLattice(p) {
     bands = 0, bandR = 1.3, bandP = 2, bandQ = 3, bandTube = 0.45,
     bandWidth = 0.3, bandThick = 0.04,
     discs = 0, discR = 2.4, discSpread = 1.4, discScale = 1.6, discForm = 4,
-    shell = 0, tpms = 0, tpmsKind = 0, tpmsGrid = 3
+    shell = 0, tpms = 0, tpmsKind = 0, tpmsGrid = 3,
+    tpmsCell = 2.2, tpmsDepth = 16
   } = p;
 
   const buckets = new Map();
@@ -408,8 +409,30 @@ export function buildLattice(p) {
      failure this tier exists to avoid. */
   if (tpms > 0 && TPMS_MESHES.length) {
     const mesh = TPMS_MESHES[Math.min(tpmsKind, TPMS_MESHES.length - 1)];
-    const half = Math.max(0, (tpmsGrid - 1) / 2);
-    for (let k = rings - 1; k >= -2; k--)
+    const cs = Math.max(tpmsCell, 0.05);
+
+    /* COUNTS COME FROM THE CELL SIZE, so that CELL SIZE means what it says.
+       The lattice spacing has to equal the cell's own size or the copies
+       stop meeting, which means a FIXED grid count made the whole structure
+       grow and shrink with the cell - the control read as a zoom, not as a
+       cell size. Deriving the counts from a fixed world volume instead
+       keeps the structure the same size and puts more, smaller cells in it,
+       which is what the control claims to do.
+
+       FILL RADIUS is that volume across; DEPTH is how far it runs down the
+       view. Both are world distances, independent of the cell. */
+    let half = Math.max(0, Math.round(tpmsGrid / cs));
+    let span = Math.max(4, Math.ceil(tpmsDepth / cs));
+
+    /* A TPMS cell is a few thousand vertices, so the instance count has to
+       be bounded or a small cell size asks for millions of triangles and
+       stalls the tab. Trim the sides first: depth is what carries the
+       recession, and losing it is far more visible than losing width. */
+    const CAP = 1400;
+    while ((2 * half + 1) ** 2 * span > CAP && half > 0) half--;
+    if ((2 * half + 1) ** 2 * span > CAP) span = Math.max(4, Math.floor(CAP / (2 * half + 1) ** 2));
+
+    for (let k = span - 1; k >= -2; k--)
       for (let gx = -half; gx <= half; gx++)
         for (let gy = -half; gy <= half; gy++)
           push(mesh,

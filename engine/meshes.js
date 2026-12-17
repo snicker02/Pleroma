@@ -22,7 +22,7 @@
    for angular ribbons.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { buildTPMS, TPMS_NAMES } from './tpms.js?v=2.4.1';
+import { buildTPMS, TPMS_NAMES } from './tpms.js?v=2.4.2';
 
 const TAU = Math.PI * 2;
 

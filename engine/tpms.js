@@ -116,24 +116,33 @@ export function buildTPMS({ kind = 0, res = 24, level = 0 } = {}) {
   const N = Math.max(8, res | 0);
   const step = TAU / N;
 
-  /* field samples on an (N+1)^3 lattice, wrapped so the period closes */
-  const fld = new Float32Array((N + 1) * (N + 1) * (N + 1));
-  const at = (i, j, k) => fld[(i * (N + 1) + j) * (N + 1) + k];
-  for (let i = 0; i <= N; i++)
-    for (let j = 0; j <= N; j++)
-      for (let k = 0; k <= N; k++)
-        fld[(i * (N + 1) + j) * (N + 1) + k] =
-          def.f(i * step, j * step, k * step) - level;
+  /* Field samples on an (N+2)^3 lattice — ONE LAYER WIDER than the period.
+     Cells 0..N are then all buildable, where cell N is the periodic image of
+     cell 0 belonging to the next copy along. Without that extra layer the
+     quad pass cannot close the boundary (it needs all four cells around an
+     edge), so every copy came out missing its outer shell of faces and
+     neighbours met across a one-quad gap — a visible seam between every pair
+     of cells, which is not what a continuous membrane does.
+     The extra layer coincides exactly with the neighbour's first layer, so
+     the surfaces meet instead of overlapping into a crack. */
+  const M = N + 2;
+  const fld = new Float32Array(M * M * M);
+  const at = (i, j, k) => fld[(i * M + j) * M + k];
+  for (let i = 0; i < M; i++)
+    for (let j = 0; j < M; j++)
+      for (let k = 0; k < M; k++)
+        fld[(i * M + j) * M + k] = def.f(i * step, j * step, k * step) - level;
 
   /* one vertex per sign-changing cell, at the mean of its edge crossings */
-  const cellV = new Int32Array(N * N * N).fill(-1);
+  const G = N + 1;                       /* cells 0..N inclusive */
+  const cellV = new Int32Array(G * G * G).fill(-1);
   const pos = [], nrm = [], uv = [], zon = [];
   const CORNER = [[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
   const EDGE = [[0,1],[0,2],[0,4],[1,3],[1,5],[2,3],[2,6],[3,7],[4,5],[4,6],[5,7],[6,7]];
 
-  for (let i = 0; i < N; i++)
-    for (let j = 0; j < N; j++)
-      for (let k = 0; k < N; k++) {
+  for (let i = 0; i < G; i++)
+    for (let j = 0; j < G; j++)
+      for (let k = 0; k < G; k++) {
         const s = CORNER.map(([a, b, c]) => at(i + a, j + b, k + c));
         let neg = false, posi = false;
         for (const v of s) { if (v < 0) neg = true; else posi = true; }
@@ -154,7 +163,7 @@ export function buildTPMS({ kind = 0, res = 24, level = 0 } = {}) {
 
         /* cell-local 0..1 -> world angle -> unit cube centred on the origin */
         const gx = (i + sx / n) * step, gy = (j + sy / n) * step, gz = (k + sz / n) * step;
-        cellV[(i * N + j) * N + k] = pos.length / 3;
+        cellV[(i * G + j) * G + k] = pos.length / 3;
         pos.push(gx / TAU - 0.5, gy / TAU - 0.5, gz / TAU - 0.5);
 
         const [nx, ny, nz] = grad(def, gx, gy, gz);
@@ -173,12 +182,14 @@ export function buildTPMS({ kind = 0, res = 24, level = 0 } = {}) {
   /* join the four cells around every sign-changing edge into a quad */
   const idx = [];
   const vAt = (i, j, k) =>
-    (i < 0 || j < 0 || k < 0 || i >= N || j >= N || k >= N)
-      ? -1 : cellV[(i * N + j) * N + k];
+    (i < 0 || j < 0 || k < 0 || i >= G || j >= G || k >= G)
+      ? -1 : cellV[(i * G + j) * G + k];
 
-  for (let i = 1; i < N; i++)
-    for (let j = 1; j < N; j++)
-      for (let k = 1; k < N; k++) {
+  /* runs to N inclusive: the boundary edges are the ones that close the
+     surface against the neighbouring copy */
+  for (let i = 1; i <= N; i++)
+    for (let j = 1; j <= N; j++)
+      for (let k = 1; k <= N; k++) {
         const c = at(i, j, k) < 0;
         /* +x edge -> quad in the (y,z) cells behind it, and so on */
         if ((at(i + 1, j, k) < 0) !== c) quad(vAt(i,j-1,k-1), vAt(i,j,k-1), vAt(i,j,k), vAt(i,j-1,k), c);
