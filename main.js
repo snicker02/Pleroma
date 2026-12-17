@@ -3,15 +3,15 @@
    UI binding, camera, and the frame loop. All geometry lives in engine/.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.2.0';
-import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.2.0';
-import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT } from './engine/atlas.js?v=2.2.0';
-import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.2.0';
-import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.2.0';
-import { createRenderer }         from './engine/render.js?v=2.2.0';
-import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.2.0';
+import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.3.0';
+import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.3.0';
+import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT } from './engine/atlas.js?v=2.3.0';
+import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.3.0';
+import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.3.0';
+import { createRenderer }         from './engine/render.js?v=2.3.0';
+import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.3.0';
 import { perspective, multiply, viewEuler, projectPoint,
-         mat3Euler, m3apply } from './engine/mat4.js?v=2.2.0';
+         mat3Euler, m3apply } from './engine/mat4.js?v=2.3.0';
 
 const g  = id => document.getElementById(id);
 const gf = id => parseFloat(g(id).value);
@@ -158,7 +158,7 @@ function rebuildLattice() {
     bands: gi('bands'), bandR: gf('bandR'),
     bandP: gi('bandP'), bandQ: gi('bandQ'), bandTube: gf('bandTube'),
     bandWidth: gf('bandWidth'), bandThick: gf('bandThick'),
-    discs: gi('discs'), discR: gf('discR'), discSpread: gf('discSpread'),
+    shell: gi('shell'), discs: gi('discs'), discR: gf('discR'), discSpread: gf('discSpread'),
     discScale: gf('discScale'), discForm: gi('discForm'),
     cageType: gi('cageType'), cageR: gf('cageR'),
     cageVertForm: gi('cageVertForm'), cageVertScale: gf('cageVertScale'),
@@ -270,6 +270,7 @@ function scene(w, h) {
     bandFreq: gf('bandFreq'), bandDepth: gf('bandDepth'), bandType: gi('bandType'), bandBias: gf('bandBias'),
     atlasN: ATLAS_N, texMix: gf('texMix'), debug: (window.__dbgMode|0),
     ink: gf('ink'), edge: gf('edge'), flat: gf('flat'),
+    shellDome: gf('shellDome'),
     glowI: gf('glowI'), glowR: gf('glowR'), stars: gf('stars'),
     vig: gf('vig'), seed: gi('seed'),
     copies: cps, axes: ga.axes, axisN: ga.n,
@@ -369,7 +370,7 @@ const DP = {
   depth:0, branches:0, ribbons:0, ribHarm:0, ribBeads:0, ribCross:0, saveSize:0,
   ribSteps:0, aoSamp:0, aoBlur:0, msaa:0,
   cageStep:0, cageVertForm:0,
-  bands:0, bandP:0, bandQ:0, bandStep:0, discs:0, discForm:0,
+  bands:0, bandP:0, bandQ:0, bandStep:0, discs:0, discForm:0, shell:0,
   bandThick:3,
   aoBias:3,
   rotX:0, rotY:0, rotZ:0, spinX:1, spinY:1, spinZ:1, pivot:1, tileU:0, tileV:0,
@@ -385,6 +386,7 @@ const DP = {
  'cageR','cageStep','cageTwist','cageStrutR','cageVertForm','cageVertScale',
  'bands','bandR','bandP','bandQ','bandTube','bandWidth','bandThick','bandStep',
  'discs','discR','discSpread','discScale','discForm',
+ 'shell','shellDome',
  'key','fill','amb','spec','shine','rimI','fog','lightZ','glowI','glowR',
  'stars','vig','fov','fly','roll','seed','bandFreq','bandDepth','bandBias',
  'rotX','rotY','rotZ','spinX','spinY','spinZ','pivot','texMix','tileU','tileV',
@@ -616,7 +618,8 @@ const DEFAULTS = {
   cageStrutR:'0.35', cageVertForm:'0', cageVertScale:'0.9',
   bands:'0', bandR:'1.3', bandP:'2', bandQ:'3', bandTube:'0.45',
   bandWidth:'0.3', bandThick:'0.04', bandStep:'5',
-  discs:'0', discR:'2.4', discSpread:'1.4', discScale:'0.9', discForm:'0'
+  discs:'0', discR:'2.4', discSpread:'1.4', discScale:'0.9', discForm:'0',
+  shell:'0', shellDome:'0.35'
 };
 g('resetBtn').addEventListener('click', () => {
   Object.entries(DEFAULTS).forEach(([k, v]) => {

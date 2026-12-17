@@ -549,6 +549,23 @@ MIT — see [LICENSE](LICENSE).
 
 ## Changelog
 
+### 2.3.0
+- **CONTINUOUS SHELL** — the reference artwork is ONE structure: a membrane
+  spiralling into the tunnel, divided into cells that share their edges. The
+  cells are the ornament; they are not objects sitting on a wall. Every other
+  tier here places discrete solids at lattice points, and no arrangement of
+  separate objects reads as a single surface, which is why tuning the other
+  tiers kept producing a pile.
+  Emitted as one band per ring: ring k covers the ring coordinate e in
+  [k, k+1] and ring k+1 starts exactly where it ends, so the surface is
+  continuous across instances while the vertex count stays per-ring.
+  CELL DEPTH sets how far the cells bulge inward. TWIST spirals them.
+- Cell colour varies per CELL, not per instance — a hue hashed per ring would
+  break the membrane back into a stack of separately tinted rings. The
+  along-index is taken modulo the cells per ring so the cell sliding into a
+  given place carries the same colour, which is what keeps the phase loop a
+  no-op.
+
 ### 2.2.0
 - **One glow per copy.** Each copy is its own tunnel with its own vanishing
   point, but the bright core is a screen-space effect and only ever followed

@@ -237,6 +237,8 @@ export let STRUT_MESHES = [];   /* filled from MESH_DEFS below */
 export let BAND_MESH = -1;      /* the woven-band strap                 */
 export let PLATE_MESHES = [];   /* flat medallions for the disc field    */
 export let SHEET_MESHES = [];   /* open curved drapery sheets            */
+export let SHELL_MESH = -1;     /* one ring-band of the continuous shell */
+export const SHELL_CELLS = { u: 32, v: 6 };  /* must match the def below */
 
 /* ── swept-tube template ──────────────────────────────────────────────────
    Mesh 16 is not a cylinder. It is a parametric grid: aPos carries
@@ -486,6 +488,78 @@ function sheetTemplate({ kind = 'arc', curv = 0.55, segs = 28, rows = 18,
   return { pos, nrm, zon, uv, idx: new Uint32Array(idx) };
 }
 
+/* ── continuous shell band ────────────────────────────────────────────────
+   ONE STRUCTURE, not a pile of objects.
+
+   Everything else in this engine places discrete solids at lattice points,
+   and no arrangement of separate objects reads as a single surface — which
+   is what the reference artwork actually is: a continuous membrane spiralling
+   into the tunnel, divided into cells that share their edges. The cells ARE
+   the ornament; they are not things sitting on a wall.
+
+   The band is one ring's worth of that membrane: u runs once around the
+   tunnel, s runs from one ring to the next. Ring k covers e in [k, k+1] and
+   ring k+1 covers [k+1, k+2], so neighbours meet on exactly the same curve —
+   the boundary depends only on the continuous ring coordinate e, which the
+   vertex shader evaluates identically for both. The surface is therefore
+   genuinely continuous across instances while still being instanced per
+   ring, which keeps the vertex count sane.
+
+   Cells are domed: height is zero on the cell edges and one at the centre,
+   so the membrane quilts into lenses that touch rather than into separate
+   blobs. cellsU and cellsV are integers, so the pattern is periodic in e
+   with period 1/cellsV — which divides 1, so the phase wrap stays a no-op.
+
+   Positions cannot be baked: they depend on the tunnel's radius and spacing
+   laws, which live in the shader. The mesh carries (u, s, height), the cell
+   gradient for the normal, per-cell UVs so each cell takes one motif, and a
+   zone value that rims each cell.  */
+function shellBandTemplate({ cellsU = 24, cellsV = 2, su = 5, sv = 5 }) {
+  const C = cellsU * su, R = cellsV * sv;      /* samples around, along */
+  const n = (C + 1) * (R + 1);
+  const pos = new Float32Array(n * 3);
+  const nrm = new Float32Array(n * 3);
+  const zon = new Float32Array(n);
+  const uv  = new Float32Array(n * 2);
+
+  /* bump: 0 on the cell edge, 1 at its centre, with a smooth join */
+  const bump = t => 0.5 - 0.5 * Math.cos(TAU * t);
+  const dbump = t => 0.5 * TAU * Math.sin(TAU * t);
+
+  for (let i = 0; i <= R; i++) {
+    const s = i / R;
+    const cv = (s * cellsV) % 1, bv = bump(cv), dv = dbump(cv) * cellsV;
+    for (let j = 0; j <= C; j++) {
+      const u = j / C;
+      const cu = (u * cellsU) % 1, bu = bump(cu), du = dbump(cu) * cellsU;
+
+      const h = Math.pow(Math.max(bu * bv, 0), 0.6);
+      /* gradient of h, for the surface normal; guard the flat cell edges
+         where the power rule divides by zero */
+      const base = Math.max(bu * bv, 1e-4);
+      const g = 0.6 * Math.pow(base, -0.4);
+      const gu = g * du * bv, gv = g * dv * bu;
+
+      const k = i * (C + 1) + j;
+      pos[k * 3] = u; pos[k * 3 + 1] = s; pos[k * 3 + 2] = h;
+      /* (tangent, axial, radial) components — the shader rotates this into
+         the tunnel frame and scales the first two by the dome depth */
+      nrm[k * 3] = -gu; nrm[k * 3 + 1] = -gv; nrm[k * 3 + 2] = 1;
+      uv[k * 2] = cu; uv[k * 2 + 1] = cv;        /* one motif per cell */
+      zon[k] = 1 - h;                            /* accent rim at the joins */
+    }
+  }
+
+  const idx = [];
+  for (let i = 0; i < R; i++)
+    for (let j = 0; j < C; j++) {
+      const a = i * (C + 1) + j, b = a + 1,
+            c = (i + 1) * (C + 1) + j + 1, d = c - 1;
+      idx.push(a, b, c, a, c, d);
+    }
+  return { pos, nrm, zon, uv, idx: new Uint32Array(idx) };
+}
+
 export const MESH_DEFS = [
   { name:'dome',      profile:P.dome,    rows:11, segs:18 },
   { name:'bead',      profile:P.bead,    rows:10, segs:14 },
@@ -572,7 +646,10 @@ export const MESH_DEFS = [
   { name:'sheetArc',   sheet:{ kind:'arc',    curv:.55, segs:28, rows:18 } },
   { name:'sheetCurl',  sheet:{ kind:'curl',   curv:.55, segs:28, rows:22 } },
   { name:'sheetSaddle',sheet:{ kind:'saddle', curv:.50, segs:28, rows:20 } },
-  { name:'sheetFold',  sheet:{ kind:'fold',   curv:.40, amp:.22, fold:3, segs:40, rows:18 } }
+  { name:'sheetFold',  sheet:{ kind:'fold',   curv:.40, amp:.22, fold:3, segs:40, rows:18 } },
+
+  /* ── the continuous membrane: one ring's band of it ── */
+  { name:'shellBand',  shell:{ cellsU:32, cellsV:6, su:4, sv:4 } }
 ];
 
 /** Mesh index of each prism bar, by side count. 0 = the round tube. */
@@ -588,6 +665,7 @@ STRUT_MESHES = MESH_DEFS.map((d, i) => d.strut ? i : -1).filter(i => i >= 0);
 BAND_MESH = MESH_DEFS.findIndex(d => d.band);
 PLATE_MESHES = MESH_DEFS.map((d, i) => /^plate/.test(d.name) ? i : -1).filter(i => i >= 0);
 SHEET_MESHES = MESH_DEFS.map((d, i) => /^sheet/.test(d.name) ? i : -1).filter(i => i >= 0);
+SHELL_MESH = MESH_DEFS.findIndex(d => d.shell);
 
 export function buildMeshes() {
   return MESH_DEFS.map(d => {
@@ -596,6 +674,7 @@ export function buildMeshes() {
     if (d.strut) return { name: d.name, ...strutMesh(d.strut) };
     if (d.band)  return { name: d.name, ...bandTemplate() };
     if (d.sheet) return { name: d.name, ...sheetTemplate(d.sheet) };
+    if (d.shell) return { name: d.name, ...shellBandTemplate(d.shell) };
     const profile = d.ring  ? ringProfile(d.ring[0], d.ring[1], d.ring[2])
                   : d.raw   ? d.profile
                             : smoothProfile(d.profile, d.rows);

@@ -171,6 +171,7 @@ uniform float uLnLambda,uLnMu,uRibWobble,uRibHarm,uRibStart,uRibSpan;
 uniform float uRibSteps;   /* corners per ring; 0 = smooth curve */
 uniform float uCageStep;   /* rings between cages; 1 = one per ring   */
 uniform float uCageTwist;  /* cage rotation per ring                   */
+uniform float uShellDome;  /* how far the shell's cells bulge inward   */
 uniform float uBandStep;   /* rings between woven bands                */
 out vec3  vN, vW, vL, vNV;
 out vec2  vUv;
@@ -195,9 +196,10 @@ void main(){
   /* A swept tube spans the whole curve in ONE instance, so its ring
      coordinate comes from the template's t (aPos.y, 0..1) rather than from
      the instance. This MUST be resolved before anything derived from e. */
-  bool band   = iA.w > 3.5;                  /* mode 4 — woven strap      */
-  bool cage   = iA.w > 2.5 && !band;         /* mode 3 — polyhedral frame */
-  bool ribbon = iA.w > 0.5 && !cage && !band;
+  bool shell  = iA.w > 4.5;                  /* mode 5 — continuous shell */
+  bool band   = iA.w > 3.5 && !shell;        /* mode 4 — woven strap      */
+  bool cage   = iA.w > 2.5 && !band && !shell;/* mode 3 — polyhedral frame*/
+  bool ribbon = iA.w > 0.5 && !cage && !band && !shell;
   bool isTube = ribbon && iA.w < 1.5;
   /* Sample the tube uniformly in SCREEN-SPACE ARC, not uniformly in e.
      On-screen radius goes as q^e, so equal steps in e give long chords near
@@ -228,6 +230,11 @@ void main(){
     float B = exp(lnq * (uRibStart + uRibSpan));
     float v = max(A + aPos.y * (B - A), 1e-20);
     e = log(v) / lnq + uPhase;
+  } else if (shell) {
+    /* the band covers e in [k, k+1]; ring k+1's band starts exactly where
+       this one ends, so the two meet on the same curve and the membrane is
+       continuous across instances */
+    e = iA.x + aPos.y + uPhase;
   } else {
     e = iA.x + uPhase;
   }
@@ -328,7 +335,38 @@ void main(){
   }
 
   vec3 world, nrm;
-  if (band) {
+  float hueOut = iB.w;
+  if (shell) {
+    /* ── CONTINUOUS SHELL ──────────────────────────────────────────────
+       One surface, not a set of objects. u runs once around the tunnel and
+       the cell domes bulge INWARD, toward the axis the camera looks down,
+       so the membrane quilts into lenses that touch along their edges.
+
+       The mesh carries the cell gradient in (around, along, outward); the
+       normal is that gradient rotated into the tunnel frame, with the two
+       tangential terms scaled by the dome depth so a flat shell lights flat
+       and a deep one catches light per cell. It is an approximation - it
+       ignores the tunnel's own curvature across a cell, which is a far
+       smaller term than the dome. */
+    float th2 = aPos.x * 6.2831853 + e * turn + uSpin;
+    vec3 rad2 = vec3(cos(th2), sin(th2), 0.0);
+    vec3 tan2 = vec3(-sin(th2), cos(th2), 0.0);
+    vec3 T2   = normalize(rad2 * dRdE + tan2 * (r * turn) + axial * (d * uLnMu));
+    float dep = uShellDome * fade;
+    world = rad2 * (r * (1.0 - aPos.z * dep)) + axial * d;
+    nrm   = normalize(tan2 * (aNrm.x * dep * 0.15)
+                    + T2   * (aNrm.y * dep * 0.15)
+                    - rad2 *  aNrm.z);
+    /* Per-CELL hue. The along-index is taken modulo the cells per ring, so
+       the cell that slides into a given place on the next phase step
+       carries the same colour: hue has to be periodic in e with a period
+       dividing 1, exactly like the dome. Hashing it freely would make the
+       whole membrane shimmer on every wrap. */
+    float cu  = floor(aPos.x * iD.z);
+    float cv  = mod(floor(e * iD.w), max(iD.w, 1.0));
+    float hsh = fract(sin(cu * 12.9898 + cv * 78.233) * 43758.5453);
+    hueOut = (hsh - 0.5) * iB.w * 2.0;
+  } else if (band) {
     /* ── WOVEN BAND ────────────────────────────────────────────────────
        A broad flat strap following a TORUS KNOT: a closed curve that winds
        p times around the axis while passing q times through the hole. The
@@ -409,7 +447,7 @@ void main(){
   world = uModelR * (world * uModelS) + uModelT;
   nrm   = normalize(uModelR * nrm);
 
-  vW=world; vN=nrm; vL=aPos; vZone=aZone; vHue=iB.w; vBody=iD.y; vDist=d;
+  vW=world; vN=nrm; vL=aPos; vZone=aZone; vHue=hueOut; vBody=iD.y; vDist=d;
   vNV = uViewR * nrm;                 /* view-space normal, for SSAO */
   /* Print density is PHYSICAL for a band, not per-instance. A strap's width
      and length vary by orders of magnitude between a thin ribbon and a
@@ -562,7 +600,7 @@ void main(){
 }`, ['aPos','aNrm','aZone','aUv','iA','iB','iC','iD','iE']);
   const ORNU = U(ORN, ['uVP','uViewR','uPhase','uLambda','uMu','uR0','uD0','uS0','uTwist','uSpin',
     'uRings','uLnLambda','uLnMu','uRibWobble','uRibHarm','uRibStart','uRibSpan',
-    'uRibSteps','uCageStep','uCageTwist','uBandStep',
+    'uRibSteps','uCageStep','uCageTwist','uShellDome','uBandStep',
     'uBody','uAccent','uGlow','uRim','uVoid','uEye','uLightZ','uKey','uFill','uAmb',
     'uSpec','uShine','uRimI','uFog','uZoneSharp','uGoldBias',
     'uBandFreq','uBandDepth','uBandType','uBandBias',
@@ -946,6 +984,7 @@ void main(){
     gl.uniform1i(ORNU.uBandType, S.bandType);
     gl.uniform1f(ORNU.uAtlasN, S.atlasN);
     gl.uniform1f(ORNU.uTexMix, S.texMix);
+    gl.uniform1f(ORNU.uShellDome, S.shellDome == null ? 0.35 : S.shellDome);
     gl.uniform1f(ORNU.uInk,  S.ink);
     gl.uniform1f(ORNU.uEdge, S.edge);
     gl.uniform1f(ORNU.uFlat, S.flat);

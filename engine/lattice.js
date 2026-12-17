@@ -54,8 +54,8 @@
       visible when it changes. looptest.js checks this.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { cage, quatYTo } from './polyhedra.js?v=2.2.0';
-import { STRUT_MESHES, BAND_MESH, PLATE_MESHES } from './meshes.js?v=2.2.0';
+import { cage, quatYTo } from './polyhedra.js?v=2.3.0';
+import { STRUT_MESHES, BAND_MESH, PLATE_MESHES, SHELL_MESH, SHELL_CELLS } from './meshes.js?v=2.3.0';
 
 const TAU = Math.PI * 2;
 
@@ -105,7 +105,8 @@ export function buildLattice(p) {
     cageStrut = 0, cageStrutR = 0.5, cageStruts = true, cageMid = false,
     bands = 0, bandR = 1.3, bandP = 2, bandQ = 3, bandTube = 0.45,
     bandWidth = 0.3, bandThick = 0.04,
-    discs = 0, discR = 2.4, discSpread = 1.4, discScale = 1.6, discForm = 4
+    discs = 0, discR = 2.4, discSpread = 1.4, discScale = 1.6, discForm = 4,
+    shell = 0
   } = p;
 
   const buckets = new Map();
@@ -360,6 +361,33 @@ export function buildLattice(p) {
           [bandR * (0.82 + 0.36 * h3), h2, bandWidth, bandThick],
           orn(h, 0));
       }
+    }
+  }
+
+  /* ── 7 : the continuous shell ──────────────────────────────────────────
+     One membrane rather than a set of objects. Emitted as one band per
+     ring: the band covers e in [k, k+1] and its neighbour starts exactly
+     where it ends, so the surface is continuous across instances while the
+     vertex count stays per-ring.
+
+     Down to -2 like every other tier, so the appearing band sits in the
+     dead zone and the phase wrap stays a no-op (GUARD INVARIANT). The band
+     carries no per-instance variation at all - a shell is ONE thing, and
+     hashing its hue or attitude per ring would break it back into a stack
+     of separate rings, which is the whole failure this tier exists to fix.
+     Only the motif changes, and only per ring.  */
+  if (shell > 0 && SHELL_MESH >= 0) {
+    for (let k = rings - 1; k >= -2; k--) {
+      push(SHELL_MESH,
+        [k, 0, 1, 5],
+        /* iB.w carries HUE SPREAD rather than a baked hue: the shell varies
+           colour per CELL in the shader, not per instance, because a hue
+           hashed per ring would break the membrane back into a stack of
+           separately tinted rings. */
+        [0, 0, 0, hueSpread],
+        [0, 0, 0, 1],
+        [1, 0.5, SHELL_CELLS.u, SHELL_CELLS.v],
+        orn(hash(7.3, seed), 0));
     }
   }
 
