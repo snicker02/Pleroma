@@ -3,15 +3,15 @@
    UI binding, camera, and the frame loop. All geometry lives in engine/.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.4.1';
-import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.4.1';
-import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT } from './engine/atlas.js?v=2.4.1';
-import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.4.1';
-import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.4.1';
-import { createRenderer }         from './engine/render.js?v=2.4.1';
-import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.4.1';
+import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.4.2';
+import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.4.2';
+import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT } from './engine/atlas.js?v=2.4.2';
+import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.4.2';
+import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.4.2';
+import { createRenderer }         from './engine/render.js?v=2.4.2';
+import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.4.2';
 import { perspective, multiply, viewEuler, projectPoint,
-         mat3Euler, m3apply } from './engine/mat4.js?v=2.4.1';
+         mat3Euler, m3apply } from './engine/mat4.js?v=2.4.2';
 
 const g  = id => document.getElementById(id);
 const gf = id => parseFloat(g(id).value);
@@ -159,7 +159,8 @@ function rebuildLattice() {
     bandP: gi('bandP'), bandQ: gi('bandQ'), bandTube: gf('bandTube'),
     bandWidth: gf('bandWidth'), bandThick: gf('bandThick'),
     shell: gi('shell'), tpms: gi('tpms'), tpmsKind: gi('tpmsKind'),
-    tpmsGrid: gi('tpmsGrid'), discs: gi('discs'), discR: gf('discR'), discSpread: gf('discSpread'),
+    tpmsGrid: gf('tpmsGrid'), tpmsCell: gf('tpmsCell'),
+    tpmsDepth: gf('tpmsDepth'), discs: gi('discs'), discR: gf('discR'), discSpread: gf('discSpread'),
     discScale: gf('discScale'), discForm: gi('discForm'),
     cageType: gi('cageType'), cageR: gf('cageR'),
     cageVertForm: gi('cageVertForm'), cageVertScale: gf('cageVertScale'),
@@ -388,7 +389,7 @@ const DP = {
  'cageR','cageStep','cageTwist','cageStrutR','cageVertForm','cageVertScale',
  'bands','bandR','bandP','bandQ','bandTube','bandWidth','bandThick','bandStep',
  'discs','discR','discSpread','discScale','discForm',
- 'shell','shellDome','tpms','tpmsKind','tpmsGrid','tpmsCell',
+ 'shell','shellDome','tpms','tpmsKind','tpmsGrid','tpmsCell','tpmsDepth',
  'key','fill','amb','spec','shine','rimI','fog','lightZ','glowI','glowR',
  'stars','vig','fov','fly','roll','seed','bandFreq','bandDepth','bandBias',
  'rotX','rotY','rotZ','spinX','spinY','spinZ','pivot','texMix','tileU','tileV',
@@ -414,7 +415,7 @@ const STRUCT = ['rings','spokes','shells','shellStep','brick','mset','variety',
      structcheck.js now fails the build on any lattice parameter that is not
      listed here. Uniform-only controls (shellDome, tpmsCell, ink, flat …)
      must NOT be added: they are live and a rebuild would only cost time. */
-  'shell', 'tpms', 'tpmsKind', 'tpmsGrid',
+  'shell', 'tpms', 'tpmsKind', 'tpmsGrid', 'tpmsCell', 'tpmsDepth',
   /* These two are uniforms as well as lattice parameters, which is why the
      omission hid: the shader half updated live while the bead placement
      along the wobble never did until some other control forced a rebuild. */
@@ -634,7 +635,7 @@ const DEFAULTS = {
   bandWidth:'0.3', bandThick:'0.04', bandStep:'5',
   discs:'0', discR:'2.4', discSpread:'1.4', discScale:'0.9', discForm:'0',
   shell:'0', shellDome:'0.35',
-  tpms:'0', tpmsKind:'0', tpmsGrid:'3', tpmsCell:'2.2'
+  tpms:'0', tpmsKind:'0', tpmsGrid:'3', tpmsCell:'2.2', tpmsDepth:'16'
 };
 g('resetBtn').addEventListener('click', () => {
   Object.entries(DEFAULTS).forEach(([k, v]) => {

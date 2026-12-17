@@ -549,6 +549,28 @@ MIT — see [LICENSE](LICENSE).
 
 ## Changelog
 
+### 2.4.2
+- Fixed the seam between surface cells. The quad pass needs all four cells
+  around an edge, and the field was only sampled over one period, so the
+  boundary edges could not be closed: every copy was missing its outer shell
+  of faces and neighbours met across a one-quad gap. The field is now sampled
+  one layer wider than the period, and that extra layer coincides exactly
+  with the neighbour's first layer, so the surfaces meet.
+- **CELL SIZE now changes the cell, not the structure.** The lattice spacing
+  has to equal the cell's own size or copies stop meeting, so with a fixed
+  grid count the whole structure grew and shrank with the cell and the
+  control read as a zoom. The counts are now derived from a fixed world
+  volume — FILL RADIUS across and FILL DEPTH down the view — so a smaller
+  cell puts more, finer cells in the same space.
+  Note that an infinite periodic lattice seen from inside is *scale
+  invariant*: the camera has to sit a quarter cell off-centre to stay in a
+  channel, and that offset scales with the cell too, so the nearest cells
+  look much the same at any size. The difference shows in the mid and far
+  field. To make the structure read as finer, lower CELL SIZE **and** raise
+  FILL RADIUS and FILL DEPTH.
+- The surface instance count is capped; sides are trimmed before depth,
+  since depth carries the recession.
+
 ### 2.4.1
 - Fixed: the SHELL and SURFACE sliders did nothing. Both sections fed
   `buildLattice` but were missing from `STRUCT`, the list of controls whose
