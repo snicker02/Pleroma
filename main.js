@@ -3,16 +3,16 @@
    UI binding, camera, and the frame loop. All geometry lives in engine/.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.8.0';
-import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.8.0';
-import { TPMS_NAMES } from './engine/tpms.js?v=2.8.0';
-import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT, MOTIF_NAMES } from './engine/atlas.js?v=2.8.0';
-import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.8.0';
-import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.8.0';
-import { createRenderer }         from './engine/render.js?v=2.8.0';
-import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.8.0';
+import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.9.0';
+import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.9.0';
+import { TPMS_NAMES } from './engine/tpms.js?v=2.9.0';
+import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT, MOTIF_NAMES } from './engine/atlas.js?v=2.9.0';
+import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.9.0';
+import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.9.0';
+import { createRenderer }         from './engine/render.js?v=2.9.0';
+import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.9.0';
 import { perspective, multiply, viewEuler, projectPoint,
-         mat3Euler, m3apply } from './engine/mat4.js?v=2.8.0';
+         mat3Euler, m3apply } from './engine/mat4.js?v=2.9.0';
 
 const g  = id => document.getElementById(id);
 const gf = id => parseFloat(g(id).value);
@@ -78,6 +78,7 @@ cv.addEventListener('webglcontextrestored', () => {
 
 /* ── state ── */
 let W = 0, H = 0, phase = 0, roll = 0, lastT = 0, fpsArr = [];
+let S_last = null;   /* last scene, so the placement ray uses the live camera */
 let drag = false, lx = 0, ly = 0;
 const DEG = Math.PI / 180;
 let total = 0, bucketsDrawn = 0, perSpoke = 0;
@@ -230,6 +231,20 @@ function copyTransforms(lightZ) {
 
 /* Upper-left 3x3 of a column-major mat4 — the rotation part of the view,
    which turns a world normal into the view-space normal SSAO needs. */
+/* Euler degrees -> mat3, column-major for uniformMatrix3fv(transpose=false).
+   R = Rz·Ry·Rx. Distinct from mat3of below, which pulls the 3x3 out of an
+   existing mat4 — passing Euler angles to that one silently yields garbage. */
+function eulerMat3(xd, yd, zd) {
+  const r = Math.PI / 180;
+  const cx = Math.cos(xd*r), sx = Math.sin(xd*r);
+  const cy = Math.cos(yd*r), sy = Math.sin(yd*r);
+  const cz = Math.cos(zd*r), sz = Math.sin(zd*r);
+  const m = [ cz*cy, cz*sy*sx - sz*cx, cz*sy*cx + sz*sx,
+              sz*cy, sz*sy*sx + cz*cx, sz*sy*cx - cz*sx,
+                -sy,            cy*sx,            cy*cx ];
+  return new Float32Array([m[0],m[3],m[6], m[1],m[4],m[7], m[2],m[5],m[8]]);
+}
+
 function mat3of(m) {
   return new Float32Array([m[0],m[1],m[2], m[4],m[5],m[6], m[8],m[9],m[10]]);
 }
@@ -299,6 +314,8 @@ function scene(w, h) {
     shellDome: gf('shellDome'), tpmsCell: gf('tpmsCell'),
     tpmsShift: [gf('tpmsShift'), gf('tpmsShiftY'), gf('tpmsShiftZ')],
     tpmsStretch: gf('tpmsStretch'), facet: gi('facet'),
+    tpmsRot: eulerMat3(gf('tpmsTurnX'), gf('tpmsTurnY'), gf('tpmsTurnZ')),
+    tpmsTwist: gi('tpmsTwist'),
     glowI: gf('glowI'), glowR: gf('glowR'), stars: gf('stars'),
     vig: gf('vig'), seed: gi('seed'),
     copies: cps, axes: ga.axes, axisN: ga.n,
@@ -344,7 +361,11 @@ function frame(now) {
     cv.style.width = vw + 'px'; cv.style.height = vh + 'px';
   }
 
-  bucketsDrawn = R.draw(W, H, scene(W, H));
+  /* keep the scene the frame was drawn with: the placement ray needs the
+     live camera, and rebuilding one just to unproject a click would use a
+     camera that may already have moved. */
+  S_last = scene(W, H);
+  bucketsDrawn = R.draw(W, H, S_last);
 
   const fps = Math.round(fpsArr.reduce((a, b) => a + b, 0) / fpsArr.length);
   g('stat').textContent =
@@ -447,6 +468,71 @@ window.addEventListener('keydown', e => {
   };
   if (map[k]) { e.preventDefault(); map[k](); }
 });
+
+/* ── place a copy with the mouse ───────────────────────────────────────────
+   COPIES could only be positioned by typing into OFFSET X/Y/Z, which means
+   guessing where the number puts the object and correcting until it looks
+   right. With PLACE MODE on, clicking the viewport drops the selected copy
+   where the cursor points.
+
+   The click is unprojected into a ray through the camera and the copy is put
+   at PLACE DEPTH along it, because a click is two numbers and a position is
+   three: no amount of cleverness recovers the depth, so it is a control
+   rather than a guess. Dragging after the click slides the copy along the
+   same ray plane; holding shift turns it instead of moving it.
+
+   S.view is the world-to-camera matrix, so its 3x3 transposed takes a
+   direction from camera space back into the world. */
+function placeRay(px, py) {
+  const r = cv.getBoundingClientRect();
+  const ndcX = ((px - r.left) / r.width) * 2 - 1;
+  const ndcY = 1 - ((py - r.top) / r.height) * 2;
+  const tanV = Math.tan(gf('fov') * Math.PI / 360);
+  const aspect = r.width / r.height;
+  const d = [ndcX * aspect * tanV, ndcY * tanV, -1];
+  const m = S_last && S_last.viewR;
+  if (!m) return null;
+  /* viewR is column-major; transpose maps camera -> world */
+  const w = [
+    m[0]*d[0] + m[1]*d[1] + m[2]*d[2],
+    m[3]*d[0] + m[4]*d[1] + m[5]*d[2],
+    m[6]*d[0] + m[7]*d[1] + m[8]*d[2]
+  ];
+  const L = Math.hypot(w[0], w[1], w[2]) || 1;
+  return { o: S_last.eye, d: [w[0]/L, w[1]/L, w[2]/L] };
+}
+
+function placeAt(px, py) {
+  const ray = placeRay(px, py);
+  if (!ray) return;
+  const t = gf('placeDepth');
+  const set = (id, v) => { const el = g(id); el.value = v.toFixed(2);
+    el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); };
+  set('cpx', ray.o[0] + ray.d[0] * t);
+  set('cpy', ray.o[1] + ray.d[1] * t);
+  set('cpz', ray.o[2] + ray.d[2] * t);
+}
+
+let placing = false, turnFrom = null;
+cv.addEventListener('mousedown', e => {
+  if (e.button !== 0 || !gi('placeMode')) return;
+  if (e.shiftKey) { turnFrom = { x: e.clientX, y: e.clientY,
+                                 rx: gf('crx'), ry: gf('cry') }; }
+  else { placing = true; placeAt(e.clientX, e.clientY); }
+  drag = false;                       /* placing must not also orbit */
+  e.preventDefault(); e.stopPropagation();
+}, true);
+window.addEventListener('mousemove', e => {
+  if (placing) { placeAt(e.clientX, e.clientY); return; }
+  if (turnFrom) {
+    const set = (id, v) => { const el = g(id);
+      el.value = (((v + 180) % 360 + 360) % 360 - 180).toFixed(1);
+      el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); };
+    set('cry', turnFrom.ry + (e.clientX - turnFrom.x) * 0.5);
+    set('crx', turnFrom.rx + (e.clientY - turnFrom.y) * 0.5);
+  }
+});
+window.addEventListener('mouseup', () => { placing = false; turnFrom = null; });
 
 /* ── slider readouts ── */
 function sl(id, dp) {
@@ -747,7 +833,9 @@ const DEFAULTS = {
   shell:'0', shellDome:'0.35',
   tpms:'0', tpmsKind:'0', tpmsGrid:'3', tpmsCell:'2.2', tpmsDepth:'16', tpmsMotif:'-1',
   tpmsLevel:'0', tpmsRes:'24', tpmsShift:'0.25', tpmsShiftY:'0', tpmsShiftZ:'0',
-  tpmsStretch:'1', pos:'0', facet:'0'
+  tpmsStretch:'1', pos:'0', facet:'0',
+  tpmsTurnX:'0', tpmsTurnY:'0', tpmsTurnZ:'0', tpmsTwist:'0',
+  placeMode:'0', placeDepth:'6'
 };
 g('resetBtn').addEventListener('click', () => {
   Object.entries(DEFAULTS).forEach(([k, v]) => {
@@ -919,8 +1007,14 @@ g('vidBtn').addEventListener('click', async () => {
       cancel: vidCancel,
       onFrame(i) {
         const t = i / fps;                      /* seconds into the clip   */
-        /* phase from the frame INDEX, so the wrap lands exactly on frame 0 */
-        phase = perfect ? (i % perLoop) / perLoop
+        /* Phase from the frame INDEX, so the wrap lands exactly on frame 0.
+           NEGATED, because the live loop runs `phase -= dt * fly` and it is
+           DECREASING phase that flies into the tunnel. Counting the frame
+           index upward ran the exported clip backwards against everything
+           on screen — the seam was still perfect, so the loop tests passed
+           and only watching the file showed it. The other branch already
+           subtracted; only the perfect-loop path was wrong. */
+        phase = perfect ? -(i % perLoop) / perLoop
                         : phase0 - t * gf('fly');
         phase -= Math.floor(phase);
         roll = roll0 + rr * t;

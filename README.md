@@ -549,6 +549,27 @@ MIT — see [LICENSE](LICENSE).
 
 ## Changelog
 
+### 2.9.0
+- **Fixed: recorded video ran backwards.** The live loop flies into the
+  tunnel by *decreasing* phase, but the perfect-loop recording path counted
+  the frame index upward, so exports played against the motion on screen.
+  The seam was still perfect, which is why the loop tests never caught it —
+  only watching the file showed it. The non-perfect path was already right.
+- **TURN X / Y / Z** — a rigid rotation of the whole surface lattice. Safe by
+  construction: every copy moves the same way, so nothing that met before
+  comes apart. Worth having because a gyroid seen down a cube diagonal looks
+  nothing like one seen down an axis.
+- **TWIST (turns per cell)** — rotates the surface about the view axis by an
+  angle that grows with depth. A warp that is a pure function of world
+  position cannot tear the membrane: two cells sharing a boundary point map
+  it to the same place. It *can* break the seamless loop, so the control is
+  quantised to whole turns per cell, where sliding one cell adds a whole
+  number of turns and the picture repeats.
+- **PLACE MODE** — click the viewport to drop the selected copy where the
+  cursor points; drag to slide it, shift-drag to turn it. PLACE DEPTH sets
+  how far down the ray it lands, because a click is two numbers and a
+  position is three.
+
 ### 2.8.0
 - **Five angular surface families**: OCTAHEDRA, CUBES, CUBIC FRAME, KELVIN
   CELL, FACETED GYROID. Everything before was a sum of sines and therefore
