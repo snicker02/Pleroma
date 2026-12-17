@@ -549,6 +549,25 @@ MIT — see [LICENSE](LICENSE).
 
 ## Changelog
 
+### 0.14.0
+- **Presets** — eight named bundles in a Presets panel, with COPY/PASTE of all
+  settings as JSON. Each preset resets to defaults first, so it always lands
+  on the same image whatever was set before it.
+- **Polychrome palettes** — five palettes with saturated bodies and widely
+  separated hues. The existing eight pair a dark body with one accent, so an
+  ornament could only ever be two-tone; these let each element carry its own
+  hue, which measured as the single biggest step toward the reference look
+  (saturation 0.167 → 0.309 with no change to geometry).
+- **HUE SPREAD** now reaches 1.0 instead of 0.5, so a full colour wheel is
+  available.
+- Found while measuring: motif tiling is free detail. Raising TILES
+  AROUND/ALONG from 1 to 3 nearly tripled fine detail at no geometry cost.
+  Worth turning up whenever forms are large on screen.
+- Fixed: `tools/shot.js` applied `_preset` after explicit tweaks, and
+  `applySettings()` resets to defaults, so every tweak alongside a preset was
+  silently discarded. Unknown control ids and invalid `<select>` values are
+  now reported loudly instead of logged quietly into the page console.
+
 ### 0.13.0
 - **Woven bands** — broad straps on a (p,q) torus knot, the first tier that
   genuinely crosses over and under itself.
