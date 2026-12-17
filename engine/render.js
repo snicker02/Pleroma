@@ -175,6 +175,8 @@ uniform float uShellDome;  /* how far the shell's cells bulge inward   */
 uniform float uTpmsCell;   /* edge length of one periodic cell         */
 uniform vec3  uTpmsShift;  /* where in the cell the camera sits        */
 uniform float uTpmsStretch;/* cell elongation down the view axis       */
+uniform mat3  uTpmsRot;    /* rigid turn of the whole lattice          */
+uniform float uTpmsTwist;  /* turns per cell about the view axis       */
 uniform float uBandStep;   /* rings between woven bands                */
 out vec3  vN, vW, vL, vNV;
 out vec2  vUv;
@@ -370,9 +372,34 @@ void main(){
        and the spacing by the same factor, so copies still meet exactly: any
        stretch that did not do both would tear the membrane open. */
     float st = max(uTpmsStretch, 0.05);
-    world = (aPos - uTpmsShift) * vec3(cs, cs, cs * st)
-          + vec3(iB.x, iB.y, 0.0) * cs + axial * (e * cs * st);
-    nrm   = aNrm;
+    vec3 pw = (aPos - uTpmsShift) * vec3(cs, cs, cs * st)
+            + vec3(iB.x, iB.y, 0.0) * cs + axial * (e * cs * st);
+    vec3 nw = aNrm;
+
+    /* TURN: a rigid rotation of the whole lattice. Always safe — it moves
+       every copy by the same amount, so nothing that met before comes apart,
+       and the loop is untouched. Worth having because a gyroid seen down a
+       cube diagonal looks nothing like one seen down an axis. */
+    pw = uTpmsRot * pw;
+    nw = uTpmsRot * nw;
+
+    /* TWIST: rotate about the view axis by an angle that grows with depth.
+       A warp that is a pure function of WORLD POSITION cannot tear the
+       membrane: two cells sharing a boundary point map that one point to
+       the same place, whatever the warp does elsewhere.
+       It can still break the LOOP, though. Sliding one cell adds
+       uTpmsTwist * cs * st of rotation to the whole scene, which is only
+       the same picture when that is a whole number of turns — so the
+       control is quantised to whole turns per cell rather than left free.
+       At 0 it is a no-op. */
+    float ang = uTpmsTwist * 6.2831853 * pw.z / max(cs * st, 1e-4);
+    float cw = cos(ang), sw = sin(ang);
+    mat2 Rw = mat2(cw, -sw, sw, cw);
+    pw.xy = Rw * pw.xy;
+    nw.xy = Rw * nw.xy;
+
+    world = pw;
+    nrm   = nw;
   } else if (shell) {
     /* ── CONTINUOUS SHELL ──────────────────────────────────────────────
        One surface, not a set of objects. u runs once around the tunnel and
@@ -652,7 +679,7 @@ void main(){
 }`, ['aPos','aNrm','aZone','aUv','iA','iB','iC','iD','iE']);
   const ORNU = U(ORN, ['uVP','uViewR','uPhase','uLambda','uMu','uR0','uD0','uS0','uTwist','uSpin',
     'uRings','uLnLambda','uLnMu','uRibWobble','uRibHarm','uRibStart','uRibSpan',
-    'uRibSteps','uCageStep','uCageTwist','uShellDome','uTpmsCell','uTpmsShift','uTpmsStretch','uFacet','uViewRF','uBandStep',
+    'uRibSteps','uCageStep','uCageTwist','uShellDome','uTpmsCell','uTpmsShift','uTpmsStretch','uFacet','uViewRF','uTpmsRot','uTpmsTwist','uBandStep',
     'uBody','uAccent','uGlow','uRim','uVoid','uEye','uLightZ','uKey','uFill','uAmb',
     'uSpec','uShine','uRimI','uFog','uZoneSharp','uGoldBias',
     'uBandFreq','uBandDepth','uBandType','uBandBias',
@@ -1043,6 +1070,8 @@ void main(){
       gl.uniform3f(ORNU.uTpmsShift, o[0], o[1], o[2]); }
     gl.uniform1f(ORNU.uTpmsStretch, S.tpmsStretch == null ? 1 : S.tpmsStretch);
     gl.uniform1f(ORNU.uFacet, S.facet ? 1 : 0);
+    gl.uniformMatrix3fv(ORNU.uTpmsRot, false, S.tpmsRot || [1,0,0, 0,1,0, 0,0,1]);
+    gl.uniform1f(ORNU.uTpmsTwist, S.tpmsTwist == null ? 0 : S.tpmsTwist);
     gl.uniform1f(ORNU.uInk,  S.ink);
     gl.uniform1f(ORNU.uEdge, S.edge);
     gl.uniform1f(ORNU.uFlat, S.flat);
