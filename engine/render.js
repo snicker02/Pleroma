@@ -524,6 +524,8 @@ uniform float uBandFreq,uBandDepth,uBandBias;
 uniform sampler2DArray uAtlas;
 uniform float uAtlasN,uTexMix;
 uniform float uInk,uEdge,uFlat;
+uniform float uFacet;      /* shade from true face normals */
+uniform mat3  uViewRF;     /* view rotation, fragment copy  */
 uniform int   uBandType, uDebug, uTonemap;
 layout(location=0) out vec4 oCol;
 layout(location=1) out vec4 oNrm;
@@ -540,6 +542,19 @@ void main(){
      one-sided normal would shade the interior as if unlit. */
   vec3 N=normalize(vN);
   vec3 NV=normalize(vNV);
+  /* FACET: shade from the triangle's own plane instead of the interpolated
+     vertex normal. The screen-space derivatives of the world position span
+     the facet, so their cross product IS its true normal — no second normal
+     buffer, no mesh change, and it applies to every form at once. It is the
+     only way to get a crystalline read out of the smooth families, which
+     are sums of sines and have no hard edge anywhere.
+     NV is the view-space normal the SSAO pass reads, so it is faceted to
+     match; leaving it smooth would light the facets one way and occlude
+     them another. */
+  if (uFacet > 0.5) {
+    N  = normalize(cross(dFdx(vW), dFdy(vW)));
+    NV = normalize(uViewRF * N);
+  }
   if (!gl_FrontFacing) { N = -N; NV = -NV; }
   vec3 V=normalize(uEye-vW);
 
@@ -637,7 +652,7 @@ void main(){
 }`, ['aPos','aNrm','aZone','aUv','iA','iB','iC','iD','iE']);
   const ORNU = U(ORN, ['uVP','uViewR','uPhase','uLambda','uMu','uR0','uD0','uS0','uTwist','uSpin',
     'uRings','uLnLambda','uLnMu','uRibWobble','uRibHarm','uRibStart','uRibSpan',
-    'uRibSteps','uCageStep','uCageTwist','uShellDome','uTpmsCell','uTpmsShift','uTpmsStretch','uBandStep',
+    'uRibSteps','uCageStep','uCageTwist','uShellDome','uTpmsCell','uTpmsShift','uTpmsStretch','uFacet','uViewRF','uBandStep',
     'uBody','uAccent','uGlow','uRim','uVoid','uEye','uLightZ','uKey','uFill','uAmb',
     'uSpec','uShine','uRimI','uFog','uZoneSharp','uGoldBias',
     'uBandFreq','uBandDepth','uBandType','uBandBias',
@@ -980,6 +995,7 @@ void main(){
     gl.useProgram(ORN);
     gl.uniformMatrix4fv(ORNU.uVP, false, S.vp);
     gl.uniformMatrix3fv(ORNU.uViewR, false, S.viewR);
+    gl.uniformMatrix3fv(ORNU.uViewRF, false, S.viewR);
     gl.uniform1f(ORNU.uPhase, S.phase);
     gl.uniform1f(ORNU.uLambda, S.lambda);
     gl.uniform1f(ORNU.uMu, S.mu);
@@ -1026,6 +1042,7 @@ void main(){
     { const o = S.tpmsShift || [0.25, 0, 0];
       gl.uniform3f(ORNU.uTpmsShift, o[0], o[1], o[2]); }
     gl.uniform1f(ORNU.uTpmsStretch, S.tpmsStretch == null ? 1 : S.tpmsStretch);
+    gl.uniform1f(ORNU.uFacet, S.facet ? 1 : 0);
     gl.uniform1f(ORNU.uInk,  S.ink);
     gl.uniform1f(ORNU.uEdge, S.edge);
     gl.uniform1f(ORNU.uFlat, S.flat);

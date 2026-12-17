@@ -24,7 +24,7 @@
    keep up rather than silently handing back a stretched clip.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { muxMp4 } from './mp4.js?v=2.7.0';
+import { muxMp4 } from './mp4.js?v=2.8.0';
 
 /* Tried in order; the first the encoder accepts at this size wins. The level
    suffix caps resolution and rate, so high levels come first and 4K falls
