@@ -546,3 +546,21 @@ export const MESH_SETS = [
   { name: 'GEARWORKS',       idx: [45,30,12,48,24,37] },
   { name: 'LOBED',           idx: [43,44,21,20,13,10] }
 ];
+
+/* ── sheet sets ────────────────────────────────────────────────────────────
+   The reference artwork is built from broad printed SHEETS, not from closed
+   solids, and until now the only flat forms in the engine were locked to the
+   disc field. The woven-band tier cannot stand in for them: its knot shrinks
+   on the near rings and closes around the camera instead of receding.
+
+   The wall tier already distributes forms correctly down the tunnel, so
+   pointing it at the flat plates gives printed sheets at every depth — the
+   reference composition, with machinery that already exists. Built from
+   PLATE_MESHES rather than written out as indices, because hardcoding mesh
+   numbers has silently pointed a set at the wrong form before. */
+export let SHEET_SETS = [];
+SHEET_SETS = [
+  { name: 'SHEETS',          idx: PLATE_MESHES.slice() },
+  { name: 'SHEETS & BEADS',  idx: PLATE_MESHES.concat([1, 3, 12]) }
+];
+MESH_SETS.push(...SHEET_SETS);
