@@ -405,8 +405,26 @@ void main(){
 
   vW=world; vN=nrm; vL=aPos; vZone=aZone; vHue=iB.w; vBody=iD.y; vDist=d;
   vNV = uViewR * nrm;                 /* view-space normal, for SSAO */
+  /* Print density is PHYSICAL for a band, not per-instance. A strap's width
+     and length vary by orders of magnitude between a thin ribbon and a
+     screen-filling drape, and a fixed tile count stretches one motif cell
+     across the whole sheet — which is why wide bands came out as flat
+     untextured colour however high PRINT STRENGTH went. Scaling the UV by
+     the strap's own width (iD.z) and knot radius (iD.x) keeps the ornament
+     the same size on every sheet, so TILES sets density rather than
+     count. */
+  /* A strap's length and width differ by a factor of fifty or more, so a
+     tile count applied equally to both stretches every motif into a stripe
+     along the band — which is what wide bands looked like: flat colour up
+     close, smeared bands further off. Derive the along-count from the real
+     aspect: strap length over strap width, where the length is the knot's
+     circumference (iD.x is its radius) and the width is iD.z. Equal TILES
+     AROUND and ALONG then give square motif cells on any band, whatever its
+     size, and TILES sets density rather than a raw repeat count. */
+  float bw   = max(iD.z, 0.02);
+  float blen = 6.2831853 * max(iD.x, 0.05) * 1.3;
   vUv = isTube ? vec2(aUv.x*iE.y, aUv.y*uRibSpan*0.5*iE.z)
-      : band   ? vec2(aUv.x*iE.y, aUv.y*iE.z*6.0)   /* a strap is long */
+      : band   ? vec2(aUv.x*iE.y, aUv.y*iE.z*(blen/bw))
                : aUv*iE.yz;
   vMotif=iE.x;
   gl_Position = uVP * vec4(world, 1.0);

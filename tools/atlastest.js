@@ -3,7 +3,7 @@
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const MIME = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css' };
-const ROOT = '/home/claude/pleroma3d', PORT = 8833;
+const ROOT = path.join(__dirname, '..');
 const srv = http.createServer((rq, rs) => {
   const f = path.join(ROOT, rq.url === '/' ? '/index.html' : rq.url.split('?')[0]);
   if (!fs.existsSync(f)) { rs.writeHead(404); return rs.end('no'); }
@@ -11,7 +11,8 @@ const srv = http.createServer((rq, rs) => {
   rs.end(fs.readFileSync(f));
 });
 (async () => {
-  await new Promise(r => srv.listen(PORT, r));
+  await new Promise(r => srv.listen(0, r));
+  const PORT = srv.address().port;
   const b = await chromium.launch({ args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
   const p = await b.newPage({ viewport:{ width: 1100, height: 1160 } });
   /* Block every off-site request. The page pulls snicker-kit, the shared
@@ -49,7 +50,8 @@ const srv = http.createServer((rq, rs) => {
   });
   console.log('motifs:', info.n, '| cell:', info.size, '| names:', info.names);
   await p.waitForTimeout(400);
-  await p.screenshot({ path: process.argv[2] });
-  console.log('wrote', process.argv[2]);
+  const OUT = process.argv[2] || 'atlas.png';
+  await p.screenshot({ path: OUT });
+  console.log('wrote', OUT);
   await b.close(); srv.close();
 })();
