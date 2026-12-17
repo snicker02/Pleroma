@@ -55,7 +55,7 @@
    ═════════════════════════════════════════════════════════════════════════ */
 
 import { cage, quatYTo } from './polyhedra.js';
-import { STRUT_MESHES } from './meshes.js';
+import { STRUT_MESHES, BAND_MESH, PLATE_MESHES } from './meshes.js';
 
 const TAU = Math.PI * 2;
 
@@ -102,7 +102,10 @@ export function buildLattice(p) {
     ribbons, ribTurn, ribRadius, ribWobble, ribHarm, ribBeads,
     ribCross, ribCrossR, ribCrossTurn,
     cageType = 0, cageR = 1.0, cageVertForm = 0, cageVertScale = 1,
-    cageStrut = 0, cageStrutR = 0.5, cageStruts = true, cageMid = false
+    cageStrut = 0, cageStrutR = 0.5, cageStruts = true, cageMid = false,
+    bands = 0, bandR = 1.3, bandP = 2, bandQ = 3, bandTube = 0.45,
+    bandWidth = 0.3, bandThick = 0.04,
+    discs = 0, discR = 2.4, discSpread = 1.4, discScale = 1.6, discForm = 4
   } = p;
 
   const buckets = new Map();
@@ -119,7 +122,7 @@ export function buildLattice(p) {
   /* each form gets its own ornament tile and tiling rate; deeper branch
      levels tile finer, which is what keeps detail alive as they shrink */
   const orn = (h, lvl) => [
-    Math.floor(h * 16) % 16,
+    Math.floor(h * motifs) % motifs,
     Math.max(1, Math.round(tileU * (1 + lvl * 0.5))),
     Math.max(1, Math.round(tileV * (1 + lvl * 0.5))),
     0
@@ -242,7 +245,7 @@ export function buildLattice(p) {
         [0, 0, 0, hue],
         [0, 0, 0, 1],
         [F.shell, hr, ribRadius, F.turn],
-        [Math.floor(hr * 16) % 16, Math.max(1, Math.round(tileU)),
+        [Math.floor(hr * motifs) % motifs, Math.max(1, Math.round(tileU)),
          Math.max(1, Math.round(tileV)), 0]);
 
       if (ribBeads > 0) {
@@ -324,6 +327,78 @@ export function buildLattice(p) {
             [cageR, h, 0, 0],
             orn(h, 1));
         }
+      }
+    }
+  }
+
+  /* ── 5 : woven bands ───────────────────────────────────────────────────
+     Broad straps following a (p,q) torus knot. One instance is a whole
+     closed band; the shader evaluates the curve per vertex, as it does for
+     the ribbon tube. A knot rather than another helix because helices at
+     one radius are parallel and never meet — nothing woven can come of
+     them, and weaving is what the reference imagery is full of.
+
+     Each band gets its own attitude quaternion and its own phase along the
+     knot, so a set of them tangles instead of lying in one plane. Both are
+     per-instance constants, so neither touches the phase loop. */
+  if (bands > 0) {
+    for (let k = rings - 1; k >= -2; k--) {
+      for (let bi = 0; bi < bands; bi++) {
+        const h  = hash(bi * 13.7 + 2.9, seed);
+        const h2 = hash(bi * 41.3 + 7.1, seed);
+        const h3 = hash(bi * 29.1 + 19.7, seed);
+        /* a random but stable attitude: axis from two hashes, angle from a
+           third, built straight as a unit quaternion */
+        const th = h2 * Math.PI * 2, ph = Math.acos(2 * h3 - 1);
+        const ax = [Math.sin(ph) * Math.cos(th), Math.sin(ph) * Math.sin(th), Math.cos(ph)];
+        const ang = h * Math.PI;
+        const sa = Math.sin(ang);
+        push(BAND_MESH,
+          [k, h * Math.PI * 2, 1, 4],
+          [bandP, bandQ, bandTube, (h2 - 0.5) * hueSpread],
+          [ax[0]*sa, ax[1]*sa, ax[2]*sa, Math.cos(ang)],
+          [bandR * (0.82 + 0.36 * h3), h2, bandWidth, bandThick],
+          orn(h, 0));
+      }
+    }
+  }
+
+  /* ── 6 : the disc field ────────────────────────────────────────────────
+     Flat medallions standing face-on behind and around the structure. Every
+     reference image has this: a packed field of discs, gears and sunbursts
+     filling the space the main form does not. The engine had only a star
+     gradient there, which is why its backgrounds read as empty by
+     comparison.
+
+     They use the ordinary wall placement, pushed out past the tunnel wall
+     and turned to face down the axis with quatYTo, so the printed motif is
+     seen square-on rather than edge-on. */
+  if (discs > 0) {
+    const faceCam = quatYTo([0, 0, 1]);
+    const discMesh = PLATE_MESHES[discForm % PLATE_MESHES.length];
+    for (let k = rings - 1; k >= -2; k--) {
+      for (let di = 0; di < discs; di++) {
+        const h  = hash(di * 7.3 + k * 0.0 + 3.1, seed);
+        const h2 = hash(di * 53.9 + 11.3, seed);
+        const h3 = hash(di * 97.1 + 31.7, seed);
+        /* The angle may only depend on the disc index, never on the ring:
+           keying it to integer k would move every disc on each phase wrap.
+           Identical angles each ring would stack them into radial spokes,
+           so the SPREAD comes from radius and scale instead, which are
+           per-disc and therefore loop-safe. */
+        const shell = discR * (1 - discSpread * 0.5 + discSpread * h3);
+        /* The shell slot drives BOTH the placement radius and the ornament
+           scale — that coupling is what makes nested shells self-similar,
+           but here it is wrong: pushing the field further out should not
+           inflate the medallions. Dividing it back out makes DISC SCALE
+           mean the same size wherever the field sits. */
+        push(discMesh,
+          [k, h * Math.PI * 2,
+           discScale * (0.35 + 1.3 * h2) / Math.max(shell, 1e-3), 0],
+          [0, 0, 0, (h3 - 0.5) * hueSpread],
+          faceCam,
+          [shell, h2, 0, 0],
+          orn(h2, 0));
       }
     }
   }

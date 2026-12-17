@@ -1,8 +1,9 @@
 const {chromium}=require('playwright');
 const http=require('http'),fs=require('fs'),path=require('path');
+const ROOT=path.join(__dirname,'..');
 const MIME={'.html':'text/html','.js':'text/javascript','.css':'text/css'};
 const srv=http.createServer((rq,rs)=>{
-  let f=path.join('/home/claude/pleroma3d',rq.url==='/'?'/index.html':rq.url.split('?')[0]);
+  let f=path.join(ROOT,rq.url==='/'?'/index.html':rq.url.split('?')[0]);
   if(!fs.existsSync(f)){rs.writeHead(404);return rs.end('nope');}
   rs.writeHead(200,{'Content-Type':MIME[path.extname(f)]||'application/octet-stream'});
   rs.end(fs.readFileSync(f));
@@ -13,10 +14,23 @@ const srv=http.createServer((rq,rs)=>{
   const tweaks=process.argv[3]?JSON.parse(process.argv[3]):{};
   const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const p=await b.newPage({viewport:{width:520,height:924}});
+  /* Block every off-site request. The page pulls snicker-kit, the shared
+     bridge and analytics from the live site; a test that depends on those
+     fails whenever the network does and is not testing this repo. */
+  await p.route('**/*', r => {
+    const u = r.request().url();
+    r[/^(https?:\/\/(localhost|127\.0\.0\.1)|data:|blob:)/.test(u) ? 'continue' : 'abort']();
+  });
   const errs=[];
   p.on('console',m=>{if(m.type()==='error')errs.push(m.text().slice(0,400));});
   p.on('pageerror',e=>errs.push('PAGEERROR: '+e.message));
-  await p.goto('http://localhost:8945/index.html');
+    await p.addInitScript(() => {
+    /* Structure changes wait for APPLY by default, so a harness that only
+       sets sliders would silently measure the DEFAULTS — a run with bands
+       and discs on reported the baseline 17 draws until this was added. */
+    try { localStorage.setItem('pleroma.confirm', '0'); } catch (_) {}
+  });
+await p.goto('http://localhost:8945/index.html');
   await p.waitForTimeout(3000);
   if(Object.keys(tweaks).length){
     await p.evaluate(t=>{for(const[k,v]of Object.entries(t)){

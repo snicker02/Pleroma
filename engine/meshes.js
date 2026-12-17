@@ -202,6 +202,9 @@ const P = {
   lantern:[[0,.86,.25],[.4,.78,.9],[.64,.62,.3],[.64,-.42,.55],[.4,-.6,.9],[.52,-.7,.3],[0,-.74,0]],
   wedge:  [[0,.92,1],[.52,.5,.4],[.52,-.5,.4],[0,-.92,1]],
   bolt:   [[0,.5,.2],[.92,.5,.95],[.92,-.5,.95],[0,-.5,.2]],
+  /* a medallion: broad face, almost no depth, a thin raised rim */
+  plate:  [[0,.035,.9],[.86,.035,.9],[.97,.025,.35],[1.0,0,.15],
+           [.97,-.025,.35],[.86,-.035,.9],[0,-.035,.9]],
 
   /* ── second wave ── */
   trumpet:[[0,-.72,.2],[.22,-.68,.6],[.2,-.2,.3],[.34,.3,.6],[.72,.72,.95],[.86,.8,.35],[0,.82,.15]],
@@ -231,6 +234,8 @@ export const TUBE_MESH = 16;
    midpoint computed and would still have to be stretched, so this is one
    fewer thing to get wrong. */
 export let STRUT_MESHES = [];   /* filled from MESH_DEFS below */
+export let BAND_MESH = -1;      /* the woven-band strap                 */
+export let PLATE_MESHES = [];   /* flat medallions for the disc field    */
 
 /* ── swept-tube template ──────────────────────────────────────────────────
    Mesh 16 is not a cylinder. It is a parametric grid: aPos carries
@@ -314,6 +319,51 @@ function strutMesh({ sides, taper, flat }) {
     [0,          1.0,  0.15]
   ];
   return lathe({ profile: prof, segs: sides, flat });
+}
+
+/* ── woven-band strap ─────────────────────────────────────────────────────
+   A flat rectangular section swept along a closed curve. Deliberately NOT
+   the prism template: a 4-sided prism puts its corners on the axes and its
+   facets at 45 degrees, giving a diamond section whose "broad face" is an
+   edge. A band needs the broad faces square-on to the width, because the
+   whole point is to read the ornament printed along the strap.
+
+   The last ring repeats the first, so a closed curve joins without the
+   index wrap-around that would otherwise put a seam where t returns to 0.
+───────────────────────────────────────────────────────────────────────────*/
+const BAND_ALONG = 560;
+
+function bandTemplate() {
+  const R = BAND_ALONG + 1, C = 8;       /* 4 facets x 2 corner verts */
+  const n = R * C;
+  const pos = new Float32Array(n * 3);
+  const nrm = new Float32Array(n * 3);
+  const zon = new Float32Array(n);
+  const uv  = new Float32Array(n * 2);
+  /* corners of the rectangle, then the outward normal of the facet each
+     pair belongs to: bottom, right, top, left */
+  const cor = [[-1,-1],[1,-1], [1,-1],[1,1], [1,1],[-1,1], [-1,1],[-1,-1]];
+  const fn  = [[0,-1],[0,-1],  [1,0],[1,0],  [0,1],[0,1],  [-1,0],[-1,0]];
+  for (let i = 0; i < R; i++) {
+    const t = i / BAND_ALONG;
+    for (let j = 0; j < C; j++) {
+      const k = i * C + j;
+      pos[k*3] = cor[j][0]; pos[k*3+1] = t; pos[k*3+2] = cor[j][1];
+      nrm[k*3] = fn[j][0];  nrm[k*3+1] = 0; nrm[k*3+2] = fn[j][1];
+      /* zone alternates by facet so the edge rails can take the accent */
+      zon[k] = (j < 2 || j >= 6) ? 0.15 : 0.85;
+      uv[k*2]   = (cor[j][0] + 1) * 0.5;   /* across the strap */
+      uv[k*2+1] = t;                       /* along it         */
+    }
+  }
+  const idx = [];
+  for (let i = 0; i < R - 1; i++)
+    for (let f = 0; f < 4; f++) {
+      const a = i*C + f*2, b = a + 1;
+      const c = (i+1)*C + f*2 + 1, d = (i+1)*C + f*2;
+      idx.push(a, b, c, a, c, d);
+    }
+  return { pos, nrm, zon, uv, idx: new Uint32Array(idx) };
 }
 
 function sweptPrismTemplate(sides) {
@@ -422,7 +472,19 @@ export const MESH_DEFS = [
   /* ── cage struts: modelled 0..1 along +Y ── */
   { name:'strutRound', strut:{ sides:12, taper:0.62, flat:false } },   /* 51 */
   { name:'strutFacet', strut:{ sides:6,  taper:0.62, flat:true  } },   /* 52 */
-  { name:'strutBox',   strut:{ sides:4,  taper:1.0,  flat:true  } }    /* 53 */
+  { name:'strutBox',   strut:{ sides:4,  taper:1.0,  flat:true  } },   /* 53 */
+
+  /* ── woven band ── */
+  { name:'band',       band:true },
+
+  /* ── disc-field plates ──────────────────────────────────────────────
+     Deliberately their own forms rather than an index into the FORM SET.
+     The set's flattest member is still a turned solid, and at the scale
+     the field needs it reads as a stack of coins; a medallion has to be
+     nearly two-dimensional for the printed motif to be the whole of it. */
+  { name:'plateRound', profile:P.plate,  rows:7,  segs:40 },           /* 55 */
+  { name:'plateScallop',profile:P.plate, rows:7,  segs:64, lobes:16, lobeAmp:.07, lobePow:1 },
+  { name:'plateCog',   profile:P.plate,  rows:7,  segs:72, lobes:24, lobeAmp:.09, lobePow:.3 }
 ];
 
 /** Mesh index of each prism bar, by side count. 0 = the round tube. */
@@ -435,12 +497,15 @@ export const SWEEP_SAMPLES = { tube: TUBE_ALONG, prism: PRISM_ALONG };
    first version of this listed the strut indices by hand and was wrong the
    moment a form was added above them, pointing the cage at an ornament. */
 STRUT_MESHES = MESH_DEFS.map((d, i) => d.strut ? i : -1).filter(i => i >= 0);
+BAND_MESH = MESH_DEFS.findIndex(d => d.band);
+PLATE_MESHES = MESH_DEFS.map((d, i) => /^plate/.test(d.name) ? i : -1).filter(i => i >= 0);
 
 export function buildMeshes() {
   return MESH_DEFS.map(d => {
     if (d.swept) return { name: d.name, ...sweptTubeTemplate() };
     if (d.prism) return { name: d.name, ...sweptPrismTemplate(d.prism) };
     if (d.strut) return { name: d.name, ...strutMesh(d.strut) };
+    if (d.band)  return { name: d.name, ...bandTemplate() };
     const profile = d.ring  ? ringProfile(d.ring[0], d.ring[1], d.ring[2])
                   : d.raw   ? d.profile
                             : smoothProfile(d.profile, d.rows);
