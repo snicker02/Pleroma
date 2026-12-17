@@ -3,15 +3,15 @@
    UI binding, camera, and the frame loop. All geometry lives in engine/.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js';
-import { PALETTES, hex2rgb, palArray } from './engine/palette.js';
-import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT } from './engine/atlas.js';
-import { PRESETS, PRESET_NAMES } from './engine/presets.js';
-import { buildLattice, solveTunnel } from './engine/lattice.js';
-import { createRenderer }         from './engine/render.js';
-import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js';
+import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.1.0';
+import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.1.0';
+import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT } from './engine/atlas.js?v=2.1.0';
+import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.1.0';
+import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.1.0';
+import { createRenderer }         from './engine/render.js?v=2.1.0';
+import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.1.0';
 import { perspective, multiply, viewEuler, projectPoint,
-         mat3Euler, m3apply } from './engine/mat4.js';
+         mat3Euler, m3apply } from './engine/mat4.js?v=2.1.0';
 
 const g  = id => document.getElementById(id);
 const gf = id => parseFloat(g(id).value);
