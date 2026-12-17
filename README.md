@@ -549,6 +549,21 @@ MIT — see [LICENSE](LICENSE).
 
 ## Changelog
 
+### 2.4.1
+- Fixed: the SHELL and SURFACE sliders did nothing. Both sections fed
+  `buildLattice` but were missing from `STRUCT`, the list of controls whose
+  change rebuilds the instance buffers — so the value changed and nothing
+  ever rebuilt to read it. The settings only took effect via PASTE or Reset,
+  which call `rebuildLattice()` themselves, which is exactly why the pasted
+  preset worked and the sliders appeared dead. SHELL shipped this way in
+  2.3.0 and the whole SURFACE section in 2.4.0.
+- Fixed the same omission for RIBBON WOBBLE and HARMONIC. These are uniforms
+  as well as lattice parameters, so the shader half updated live while the
+  bead placement along the wobble did not — which is why it went unnoticed.
+- `tools/structcheck.js` fails the build on any control that feeds
+  `buildLattice` and is not in `STRUCT`. Uniform-only controls must stay out
+  of `STRUCT`; a rebuild for those would only cost time.
+
 ### 2.4.0
 - **PERIODIC SURFACE** — gyroid, Schwarz P, diamond, Neovius and lidinoid.
   A triply periodic minimal surface is ONE membrane: saddle-curved
