@@ -549,6 +549,26 @@ MIT — see [LICENSE](LICENSE).
 
 ## Changelog
 
+### 2.1.0
+- **Drapery sheets** — `DRAPERY`, `DRAPERY & BEADS`, `DRAPERY & PLATES` form
+  sets. Open curved surfaces (arc, curl, saddle, fold) rather than solids of
+  revolution, carrying one unbroken print across their whole extent and an
+  accent hem at the border.
+- **SHEETS form sets** — the wall tier pointed at the flat plates.
+- **TILES AROUND/ALONG reach 64** instead of 10. At 10 a single motif cell
+  stretched across a large form, so wide forms rendered as flat untextured
+  colour however high PRINT STRENGTH went.
+- **Band print is physical** — the along-count derives from the strap's real
+  aspect, so equal tiles give square motif cells on any band.
+- **INK OUTLINE / EDGE DARKEN / FLATNESS** — the print-forward material.
+- **FIELD OF VIEW reaches 6°.**
+- Fixed: `?v=` cache-busting was on `main.js` only, never on the `engine/*.js`
+  imports, so changes to the renderer, meshes, palettes and presets were
+  served from browser cache and never appeared. Every local module URL now
+  carries the app version, and `tools/versioncheck.js` fails the build if any
+  of them drift apart. **Bump the version whenever `main.js`, `kit-glue.js` or
+  anything in `engine/` changes, or the change reaches nobody.**
+
 ### 0.14.0
 - **FIELD OF VIEW reaches 6°** instead of stopping at 25°. There is no dolly
   in this engine — the camera sits on the tunnel axis and `PIVOT`/rotation
