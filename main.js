@@ -250,6 +250,7 @@ function scene(w, h) {
     zoneSharp: gf('zoneSharp'), goldBias: gf('goldBias'),
     bandFreq: gf('bandFreq'), bandDepth: gf('bandDepth'), bandType: gi('bandType'), bandBias: gf('bandBias'),
     atlasN: ATLAS_N, texMix: gf('texMix'), debug: (window.__dbgMode|0),
+    ink: gf('ink'), edge: gf('edge'), flat: gf('flat'),
     glowI: gf('glowI'), glowR: gf('glowR'), stars: gf('stars'),
     vig: gf('vig'), seed: gi('seed'),
     copies: copyTransforms(gf('lightZ')),
@@ -368,6 +369,7 @@ const DP = {
  'key','fill','amb','spec','shine','rimI','fog','lightZ','glowI','glowR',
  'stars','vig','fov','fly','roll','seed','bandFreq','bandDepth','bandBias',
  'rotX','rotY','rotZ','spinX','spinY','spinZ','pivot','texMix','tileU','tileV',
+ 'ink','edge','flat',
  'saveSize']
   .forEach(id => sl(id, DP[id]));
 
@@ -582,7 +584,7 @@ const DEFAULTS = {
   ribCross:'2', ribCrossR:'1.0', ribCrossTurn:'1.0',
   ribWobble:'0.12', ribHarm:'2', ribBeads:'2', ribSides:'0', ribSteps:'0',
   pal:'0', hueSpread:'0.05', zoneSharp:'2.5', goldBias:'0.0',
-  texMix:'0.92', tileU:'1', tileV:'1',
+  texMix:'0.92', tileU:'1', tileV:'1', ink:'0', edge:'0', flat:'0',
   bandType:'0', bandFreq:'1.1', bandDepth:'0.0', bandBias:'0.35',
   key:'0.95', fill:'0.42', amb:'0.26', spec:'0.30', shine:'22', rimI:'0.45',
   fog:'0.22', lightZ:'60', glowI:'0.62', glowR:'0.10', stars:'0.5', vig:'0.5',

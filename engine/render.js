@@ -424,6 +424,7 @@ uniform float uLightZ,uKey,uFill,uAmb,uSpec,uShine,uRimI,uFog,uZoneSharp,uGoldBi
 uniform float uBandFreq,uBandDepth,uBandBias;
 uniform sampler2DArray uAtlas;
 uniform float uAtlasN,uTexMix;
+uniform float uInk,uEdge,uFlat;
 uniform int   uBandType, uDebug, uTonemap;
 layout(location=0) out vec4 oCol;
 layout(location=1) out vec4 oNrm;
@@ -474,7 +475,33 @@ void main(){
   float rim=pow(1.0-max(dot(N,V),0.0),3.0)*uRimI;
   float lightSum = uAmb + dif*uKey + fil*uFill;
 
-  vec3 col = albedo*lightSum + uGlow*spec + uRim*rim;
+  /* ── print-forward material ──────────────────────────────────────────────
+     The reference artwork is not a pile of lit solids: it is large smooth
+     forms carrying a FLAT printed ornament, separated by ink lines. Three
+     terms turn the lit bead into that.
+
+     FLATNESS compresses the shading toward unlit, so the print reads as
+     graphic instead of being shaded into mud. The specular highlight is
+     faded out with it — a hard highlight sliding over a flat print is the
+     single thing that most reads as "3D render" rather than "painting".
+
+     INK draws the cloisonné line around every printed element, taken from
+     the atlas's own luminance gradient in SCREEN space. Using derivatives
+     rather than a texel offset keeps the line about a pixel wide whatever
+     the form's size or distance, so it does not thicken up close or alias
+     away in the distance. It costs one extra gradient, no extra samples.
+
+     EDGE darkens the silhouette: grazing angles get the dark outline the
+     references put around each overlapping sheet. */
+  lightSum = mix(lightSum, 1.0, uFlat);
+
+  vec3 col = albedo*lightSum + uGlow*spec*(1.0-uFlat) + uRim*rim;
+
+  float tl   = dot(orn, vec3(0.299,0.587,0.114));
+  float ink  = clamp(length(vec2(dFdx(tl), dFdy(tl)))*8.0, 0.0, 1.0);
+  float edge = pow(1.0-abs(dot(N,V)), 2.0);
+  col *= 1.0 - ink*uInk;
+  col *= 1.0 - edge*uEdge;
 
   float fog=clamp(1.0-exp(-vDist*uFog*0.06), 0.0, 1.0);
   vec3  lit = col;
@@ -515,7 +542,7 @@ void main(){
     'uBody','uAccent','uGlow','uRim','uVoid','uEye','uLightZ','uKey','uFill','uAmb',
     'uSpec','uShine','uRimI','uFog','uZoneSharp','uGoldBias',
     'uBandFreq','uBandDepth','uBandType','uBandBias',
-    'uAtlas','uAtlasN','uTexMix','uDebug','uTonemap',
+    'uAtlas','uAtlasN','uTexMix','uInk','uEdge','uFlat','uDebug','uTonemap',
     'uModelR','uModelT','uModelS','uLightPos']);
 
   /* ═══ 4 — SSAO ═══
@@ -887,6 +914,9 @@ void main(){
     gl.uniform1i(ORNU.uBandType, S.bandType);
     gl.uniform1f(ORNU.uAtlasN, S.atlasN);
     gl.uniform1f(ORNU.uTexMix, S.texMix);
+    gl.uniform1f(ORNU.uInk,  S.ink);
+    gl.uniform1f(ORNU.uEdge, S.edge);
+    gl.uniform1f(ORNU.uFlat, S.flat);
     gl.uniform1i(ORNU.uDebug, S.debug|0);
     gl.uniform1i(ORNU.uTonemap, tonemapInOrn);
     gl.activeTexture(gl.TEXTURE0);
