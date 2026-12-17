@@ -143,6 +143,25 @@ body.sk #toggle{display:none}
 <div class="logo">P L E R O M A</div>
 <div class="sub">SOLID ORNAMENT ENGINE</div>
 
+<div class="ph">Presets</div>
+<div class="ctrl"><label>PRESET</label><select id="preset">
+  <option value="">— choose —</option></select></div>
+<div class="r2">
+  <button class="btn" id="presetCopy" title="Copy every setting to the clipboard as JSON">⧉ COPY</button>
+  <button class="btn" id="presetPaste" title="Paste settings JSON from the clipboard">⎘ PASTE</button>
+</div>
+<p class="hint">A preset sets everything it names and returns the rest to
+default, so it always lands on the same image.<br><br>
+If renders look sparse, the lever is NOT <code>ORNAMENT SCALE</code> —
+raising it makes the forms bigger, not the picture denser, and they merge
+into smooth blobs. Density comes from MANY SMALL elements: low
+<code>ORNAMENT SCALE</code> with high <code>SPOKES</code>,
+<code>SHELLS</code> and <code>RINGS</code>, a wide field of view, and
+<code>FUNNEL</code> raised so the tunnel flattens toward the frame instead
+of receding to a point.<br><br>
+COPY puts every setting on the clipboard as JSON; PASTE restores one. That
+is how you keep a result you like, or send it to someone.</p>
+
 <div class="ph">Tunnel</div>
 <div class="ctrl"><label>RINGS (depth) <span id="ringsv">30</span></label>
   <input type="range" id="rings" min="6" max="44" step="1" value="30"></div>
@@ -359,7 +378,7 @@ the references do — each dome carries a single mandala.</p>
 <div class="ctrl"><label>PALETTE</label><select id="pal"></select></div>
 <div class="irisrow" id="irisRow"></div>
 <div class="ctrl"><label>HUE SPREAD <span id="hueSpreadv">0.05</span></label>
-  <input type="range" id="hueSpread" min="0" max="0.5" step="0.005" value="0.05"></div>
+  <input type="range" id="hueSpread" min="0" max="1" step="0.005" value="0.05"></div>
 <div class="ctrl"><label>INLAY SHARPNESS <span id="zoneSharpv">2.50</span></label>
   <input type="range" id="zoneSharp" min="1" max="8" step="0.1" value="2.5"></div>
 <div class="ctrl"><label>GOLD BIAS <span id="goldBiasv">0.00</span></label>

@@ -6,6 +6,7 @@
 import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js';
 import { PALETTES, hex2rgb, palArray } from './engine/palette.js';
 import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT } from './engine/atlas.js';
+import { PRESETS, PRESET_NAMES } from './engine/presets.js';
 import { buildLattice, solveTunnel } from './engine/lattice.js';
 import { createRenderer }         from './engine/render.js';
 import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js';
@@ -482,6 +483,83 @@ try {
   const saved = localStorage.getItem('pleroma.theme');
   if (saved) { g('theme').value = saved; applyTheme(saved); }
 } catch (_) {}
+
+/* ═══ presets ═══════════════════════════════════════════════════════════
+   A preset names only the controls it cares about. Everything else is
+   returned to its default FIRST, so applying one always lands on the same
+   image regardless of what was set before — a preset that only layered on
+   top of the current state would give a different result every time. */
+PRESET_NAMES.forEach(n => {
+  const o = document.createElement('option');
+  o.value = n; o.textContent = n;
+  g('preset').appendChild(o);
+});
+
+/** Every control the panel owns, with its current value as a string. */
+function allSettings() {
+  const out = {};
+  document.querySelectorAll('#panel input, #panel select').forEach(el => {
+    if (!el.id || el.id === 'preset') return;
+    out[el.id] = el.type === 'checkbox' ? (el.checked ? 1 : 0) : el.value;
+  });
+  return out;
+}
+
+/** Push a {id: value} map into the panel and rebuild once at the end. */
+function applySettings(map, { reset = false } = {}) {
+  if (reset) for (const [id, v] of Object.entries(DEFAULTS)) {
+    const el = document.getElementById(id);
+    if (el) el.value = v;
+  }
+  for (const [id, v] of Object.entries(map)) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    if (el.type === 'checkbox') el.checked = !!Number(v);
+    else el.value = v;
+  }
+  /* fire input on everything so readouts, the copy panel and the uniform
+     cache all catch up, then rebuild the lattice exactly once */
+  document.querySelectorAll('#panel input, #panel select').forEach(el => {
+    if (el.id === 'preset') return;
+    el.dispatchEvent(new Event('input'));
+    el.dispatchEvent(new Event('change'));
+  });
+  rebuildPalette();
+  rebuildLattice();
+}
+
+g('preset').addEventListener('change', () => {
+  const name = g('preset').value;
+  if (!name || !PRESETS[name]) return;
+  applySettings(PRESETS[name], { reset: true });
+});
+
+g('presetCopy').addEventListener('click', async () => {
+  const json = JSON.stringify(allSettings(), null, 1);
+  try { await navigator.clipboard.writeText(json); g('presetCopy').textContent = '⧉ COPIED'; }
+  catch (_) {
+    /* clipboard needs a secure context and permission; fall back to a
+       selectable prompt rather than failing silently */
+    window.prompt('Settings JSON:', json);
+  }
+  setTimeout(() => { g('presetCopy').textContent = '\u29c9 COPY'; }, 1200);
+});
+
+g('presetPaste').addEventListener('click', async () => {
+  let txt = '';
+  try { txt = await navigator.clipboard.readText(); } catch (_) {}
+  if (!txt) txt = window.prompt('Paste settings JSON:') || '';
+  if (!txt.trim()) return;
+  try {
+    const map = JSON.parse(txt);
+    if (!map || typeof map !== 'object') throw new Error('not an object');
+    applySettings(map, { reset: true });
+    g('preset').value = '';
+  } catch (e) {
+    g('presetPaste').textContent = '⎘ BAD JSON';
+    setTimeout(() => { g('presetPaste').textContent = '\u2398 PASTE'; }, 1400);
+  }
+});
 
 g('levelBtn').addEventListener('click', () => {
   ['rotX','rotY','rotZ'].forEach(id => {
