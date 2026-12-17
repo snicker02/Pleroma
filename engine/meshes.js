@@ -22,7 +22,7 @@
    for angular ribbons.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { buildTPMS, TPMS_NAMES } from './tpms.js?v=2.5.0';
+import { buildTPMS, TPMS_NAMES } from './tpms.js?v=2.6.0';
 
 const TAU = Math.PI * 2;
 
@@ -654,12 +654,6 @@ export const MESH_DEFS = [
   /* ── the continuous membrane: one ring's band of it ── */
   { name:'shellBand',  shell:{ cellsU:32, cellsV:6, su:4, sv:4 } },
 
-  /* ── triply periodic minimal surfaces: one continuous membrane ── */
-  { name:'tpmsGyroid',  tpms:{ kind:0, res:24 } },
-  { name:'tpmsSchwarz', tpms:{ kind:1, res:24 } },
-  { name:'tpmsDiamond', tpms:{ kind:2, res:24 } },
-  { name:'tpmsNeovius', tpms:{ kind:3, res:24 } },
-  { name:'tpmsLidinoid',tpms:{ kind:4, res:22 } }
 ];
 
 /** Mesh index of each prism bar, by side count. 0 = the round tube. */
@@ -675,11 +669,38 @@ STRUT_MESHES = MESH_DEFS.map((d, i) => d.strut ? i : -1).filter(i => i >= 0);
 BAND_MESH = MESH_DEFS.findIndex(d => d.band);
 PLATE_MESHES = MESH_DEFS.map((d, i) => /^plate/.test(d.name) ? i : -1).filter(i => i >= 0);
 SHEET_MESHES = MESH_DEFS.map((d, i) => /^sheet/.test(d.name) ? i : -1).filter(i => i >= 0);
+/* One mesh def per surface family, GENERATED from the family list rather
+   than written out by hand. Five families were added to tpms.js in one change
+   while this list kept its original five, so kinds 5-9 clamped to the last
+   entry and every new surface silently rendered as a lidinoid — and the UI
+   dropdown drifted the same way in the same change. Deriving both from
+   TPMS_NAMES is the fix: add a family and it appears everywhere. */
+TPMS_NAMES.forEach((n, k) => {
+  MESH_DEFS.push({ name: 'tpms_' + n.replace(/[^A-Za-z0-9]+/g, ''),
+                   tpms: { kind: k, res: 24 } });
+});
+
 SHELL_MESH = MESH_DEFS.findIndex(d => d.shell);
 TPMS_MESHES = MESH_DEFS.map((d, i) => d.tpms ? i : -1).filter(i => i >= 0);
 
-export function buildMeshes() {
-  return MESH_DEFS.map(d => {
+/* The TPMS meshes depend on SURFACE LEVEL and SURFACE DETAIL, which are live
+   controls, so buildMeshes is re-run when either changes. Everything else is
+   built once and cached: the lathes do not depend on any of this and
+   rebuilding sixty of them on every drag of a slider is wasted work.
+   (uploadMeshes deletes the previous buffers before allocating, so re-running
+   this does not leak GPU memory.) */
+let STATIC_CACHE = null;
+
+export function buildMeshes(opts = {}) {
+  const level = opts.tpmsLevel == null ? 0  : opts.tpmsLevel;
+  const res   = opts.tpmsRes   == null ? 24 : opts.tpmsRes;
+  if (!STATIC_CACHE) STATIC_CACHE = MESH_DEFS.map(d => d.tpms ? null : buildOne(d));
+  return MESH_DEFS.map((d, i) => d.tpms
+    ? { name: d.name, ...buildTPMS({ ...d.tpms, level, res }) }
+    : STATIC_CACHE[i]);
+}
+
+function buildOne(d) {
     if (d.swept) return { name: d.name, ...sweptTubeTemplate() };
     if (d.prism) return { name: d.name, ...sweptPrismTemplate(d.prism) };
     if (d.strut) return { name: d.name, ...strutMesh(d.strut) };
@@ -702,8 +723,7 @@ export function buildMeshes() {
         flat: !!d.flat,
         twist: d.twist || 0
       })
-    };
-  });
+  };
 }
 
 /* groupings offered in the UI — the tube and the bars are never wall forms */

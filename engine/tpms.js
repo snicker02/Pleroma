@@ -79,6 +79,50 @@ export const TPMS_DEFS = [
     ]
   },
   {
+    /* Schoen I-WP. The gradients below are left to finite differences: these
+       forms are long, a hand-derived gradient is easy to get subtly wrong,
+       and it is evaluated once at build time where the cost is irrelevant.
+       An exact normal that is quietly wrong is worse than a differenced one
+       that is right. */
+    name: 'I-WP',
+    f: (x, y, z) => 2 * (Math.cos(x) * Math.cos(y) + Math.cos(y) * Math.cos(z) + Math.cos(z) * Math.cos(x))
+                  - (Math.cos(2*x) + Math.cos(2*y) + Math.cos(2*z)),
+    g: null
+  },
+  {
+    name: 'F-RD',
+    f: (x, y, z) => 4 * Math.cos(x) * Math.cos(y) * Math.cos(z)
+                  - (Math.cos(2*x) * Math.cos(2*y) + Math.cos(2*y) * Math.cos(2*z)
+                   + Math.cos(2*z) * Math.cos(2*x)),
+    g: null
+  },
+  {
+    name: 'FISCHER-KOCH S',
+    f: (x, y, z) => Math.cos(2*x) * Math.sin(y) * Math.cos(z)
+                  + Math.cos(2*y) * Math.sin(z) * Math.cos(x)
+                  + Math.cos(2*z) * Math.sin(x) * Math.cos(y),
+    g: null
+  },
+  {
+    name: 'SPLIT P',
+    f: (x, y, z) => 1.1 * (Math.sin(2*x) * Math.sin(z) * Math.cos(y)
+                         + Math.sin(2*y) * Math.sin(x) * Math.cos(z)
+                         + Math.sin(2*z) * Math.sin(y) * Math.cos(x))
+                  - 0.2 * (Math.cos(2*x) * Math.cos(2*y) + Math.cos(2*y) * Math.cos(2*z)
+                         + Math.cos(2*z) * Math.cos(2*x))
+                  - 0.4 * (Math.cos(2*x) + Math.cos(2*y) + Math.cos(2*z)),
+    g: null
+  },
+  {
+    name: 'DOUBLE GYROID',
+    f: (x, y, z) => 2.75 * (Math.sin(2*x) * Math.sin(z) * Math.cos(y)
+                          + Math.sin(2*y) * Math.sin(x) * Math.cos(z)
+                          + Math.sin(2*z) * Math.sin(y) * Math.cos(x))
+                  - (Math.cos(2*x) * Math.cos(2*y) + Math.cos(2*y) * Math.cos(2*z)
+                   + Math.cos(2*z) * Math.cos(2*x)),
+    g: null
+  },
+  {
     name: 'LIDINOID',
     f: (x, y, z) => 0.5 * (Math.sin(2*x) * Math.cos(y) * Math.sin(z)
                          + Math.sin(2*y) * Math.cos(z) * Math.sin(x)
