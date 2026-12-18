@@ -3,17 +3,17 @@
    UI binding, camera, and the frame loop. All geometry lives in engine/.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { buildMeshes, MESH_SETS, MESH_DEFS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.11.0';
-import { CAGE_NAMES } from './engine/polyhedra.js?v=2.11.0';
-import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.11.0';
-import { TPMS_NAMES } from './engine/tpms.js?v=2.11.0';
-import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT, MOTIF_NAMES } from './engine/atlas.js?v=2.11.0';
-import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.11.0';
-import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.11.0';
-import { createRenderer }         from './engine/render.js?v=2.11.0';
-import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.11.0';
+import { buildMeshes, MESH_SETS, MESH_DEFS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.11.1';
+import { CAGE_NAMES } from './engine/polyhedra.js?v=2.11.1';
+import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.11.1';
+import { TPMS_NAMES } from './engine/tpms.js?v=2.11.1';
+import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT, MOTIF_NAMES } from './engine/atlas.js?v=2.11.1';
+import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.11.1';
+import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.11.1';
+import { createRenderer }         from './engine/render.js?v=2.11.1';
+import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.11.1';
 import { perspective, multiply, viewEuler, projectPoint,
-         mat3Euler, m3apply } from './engine/mat4.js?v=2.11.0';
+         mat3Euler, m3apply } from './engine/mat4.js?v=2.11.1';
 
 const g  = id => document.getElementById(id);
 const gf = id => parseFloat(g(id).value);
@@ -734,7 +734,14 @@ const STRUCT = ['rings','spokes','shells','shellStep','brick','mset','variety',
   /* These two are uniforms as well as lattice parameters, which is why the
      omission hid: the shader half updated live while the bead placement
      along the wobble never did until some other control forced a rebuild. */
-  'ribWobble', 'ribHarm'];
+  'ribWobble', 'ribHarm',
+  /* The placed-object list. It reaches buildLattice through readProps()
+     rather than gi('props'), so structcheck's scan of the call site could
+     not see it and it shipped missing from this list: adding an object
+     updated the JSON and the dropdown, and then nothing rebuilt, so the
+     object never appeared until some other control happened to force a
+     rebuild. structcheck now also requires every hidden field to be here. */
+  'props'];
 STRUCT.forEach(id => {
   g(id).addEventListener('input',  rebuildLatticeQ);
   g(id).addEventListener('change', rebuildLatticeQ);

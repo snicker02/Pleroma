@@ -22,7 +22,12 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 /* the STRUCT array literal */
 const mS = main.match(/const STRUCT = \[([\s\S]*?)\];/);
 if (!mS) { console.error('FAIL - STRUCT not found in main.js'); process.exit(1); }
-const struct = new Set([...mS[1].matchAll(/'([A-Za-z0-9_]+)'/g)].map(m => m[1]));
+/* Comments are stripped first. They are full of quoted ids — this file's own
+   notes mention gi('props') — and counting those as members made the check
+   pass for a control that was not actually listed, which is worse than not
+   checking at all: a green check that cannot fail. */
+const structBody = mS[1].replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+const struct = new Set([...structBody.matchAll(/'([A-Za-z0-9_]+)'/g)].map(m => m[1]));
 
 /* the object literal handed to buildLattice: `key: gi('id')` / `gf('id')` */
 const mB = main.match(/buildLattice\(\{([\s\S]*?)\n\s*\}\)/);
@@ -31,7 +36,19 @@ const read = [...mB[1].matchAll(/\bg[ifs]?\('([A-Za-z0-9_]+)'\)/g)].map(m => m[1
 
 const ids = new Set([...html.matchAll(/id="([A-Za-z0-9_]+)"/g)].map(m => m[1]));
 
-const missing = [...new Set(read)].filter(id => ids.has(id) && !struct.has(id));
+/* Hidden fields exist only to carry data the lattice consumes — there is no
+   other reason for one in this panel. They reach buildLattice through a
+   helper rather than a g*() call at the call site, so the scan above cannot
+   see them, which is exactly how the placed-object list shipped missing from
+   STRUCT: adding an object updated the JSON and the dropdown, nothing
+   rebuilt, and the object only appeared once some other control forced a
+   rebuild for its own reasons. */
+const hidden = [...html.matchAll(/<input[^>]*type="hidden"[^>]*>/g)]
+  .map(m => (m[0].match(/id="([A-Za-z0-9_]+)"/) || [])[1])
+  .filter(Boolean);
+
+const missing = [...new Set([...read, ...hidden])]
+  .filter(id => ids.has(id) && !struct.has(id));
 if (missing.length) {
   console.error('FAIL - these controls feed buildLattice but are not in STRUCT,');
   console.error('       so moving their slider rebuilds nothing and does nothing:');

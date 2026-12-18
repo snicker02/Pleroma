@@ -549,6 +549,20 @@ MIT — see [LICENSE](LICENSE).
 
 ## Changelog
 
+### 2.11.1
+- Fixed: adding a placed object did nothing. The object was created and
+  listed, but the field holding the list was missing from `STRUCT`, so
+  nothing rebuilt and it only appeared once some *other* control forced a
+  rebuild for its own reasons.
+- `tools/structcheck.js` now also requires every hidden field to be in
+  `STRUCT` — those exist only to carry data the lattice consumes, and they
+  reach it through a helper rather than a `g*()` call at the call site, so
+  the original scan could not see them.
+- Fixed in the checker itself: it extracted quoted ids from *comments* as
+  well as code, so a control named in a nearby comment counted as listed.
+  That made the check pass for a control that was not there — a green check
+  that could not fail.
+
 ### 2.11.0
 - **Placed Objects.** Every tier until now was generative — it emitted a cage
   at every ring, a band on every spoke, by rule. That is right for a
