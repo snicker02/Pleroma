@@ -3,16 +3,17 @@
    UI binding, camera, and the frame loop. All geometry lives in engine/.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { buildMeshes, MESH_SETS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.10.0';
-import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.10.0';
-import { TPMS_NAMES } from './engine/tpms.js?v=2.10.0';
-import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT, MOTIF_NAMES } from './engine/atlas.js?v=2.10.0';
-import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.10.0';
-import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.10.0';
-import { createRenderer }         from './engine/render.js?v=2.10.0';
-import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.10.0';
+import { buildMeshes, MESH_SETS, MESH_DEFS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.11.0';
+import { CAGE_NAMES } from './engine/polyhedra.js?v=2.11.0';
+import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.11.0';
+import { TPMS_NAMES } from './engine/tpms.js?v=2.11.0';
+import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT, MOTIF_NAMES } from './engine/atlas.js?v=2.11.0';
+import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.11.0';
+import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.11.0';
+import { createRenderer }         from './engine/render.js?v=2.11.0';
+import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.11.0';
 import { perspective, multiply, viewEuler, projectPoint,
-         mat3Euler, m3apply } from './engine/mat4.js?v=2.10.0';
+         mat3Euler, m3apply } from './engine/mat4.js?v=2.11.0';
 
 const g  = id => document.getElementById(id);
 const gf = id => parseFloat(g(id).value);
@@ -179,6 +180,7 @@ function rebuildLattice() {
     bands: gi('bands'), bandR: gf('bandR'),
     bandP: gi('bandP'), bandQ: gi('bandQ'), bandTube: gf('bandTube'),
     bandWidth: gf('bandWidth'), bandThick: gf('bandThick'),
+    props: readProps(),
     shell: gi('shell'), tpms: gi('tpms'), tpmsKind: gi('tpmsKind'),
     tpmsGrid: gf('tpmsGrid'), tpmsCell: gf('tpmsCell'),
     tpmsDepth: gf('tpmsDepth'), tpmsMotif: gi('tpmsMotif'), discs: gi('discs'), discR: gf('discR'), discSpread: gf('discSpread'),
@@ -501,6 +503,98 @@ window.addEventListener('keydown', e => {
   if (act[k]) { e.preventDefault(); act[k](); }
 });
 
+/* ── placed objects: the editor ────────────────────────────────────────────
+   The list lives in a hidden field as JSON, so it is serialised by
+   allSettings and restored by applySettings exactly like every slider —
+   which means COPY, PASTE and presets carry placed objects with no extra
+   plumbing. Rebuilds go through the usual STRUCT path.
+
+   Each entry: t 'mesh'|'cage', m form or polyhedron index, p position,
+   r turn in degrees, s size, mo pattern (-1 = from seed). */
+function readProps() {
+  try { const a = JSON.parse(g('props').value); return Array.isArray(a) ? a : []; }
+  catch (e) { return []; }
+}
+function writeProps(arr, keepSel) {
+  const el = g('props');
+  el.value = JSON.stringify(arr);
+  el.dispatchEvent(new Event('change'));      /* STRUCT -> rebuild */
+  fillPropList(keepSel);
+}
+function fillPropList(sel) {
+  const arr = readProps(), s = g('propSel'), had = sel == null ? +s.value : sel;
+  s.innerHTML = '';
+  arr.forEach((o, i) => {
+    const label = o.t === 'cage' ? 'CAGE ' + (CAGE_NAMES[o.m] || o.m)
+                                 : 'FORM ' + (MESH_DEFS[o.m] ? MESH_DEFS[o.m].name : o.m);
+    const opt = document.createElement('option');
+    opt.value = i; opt.textContent = (i + 1) + '. ' + label;
+    s.appendChild(opt);
+  });
+  if (!arr.length) { const o = document.createElement('option');
+    o.value = -1; o.textContent = '(none)'; s.appendChild(o); }
+  s.value = Math.min(Math.max(had, 0), Math.max(arr.length - 1, 0));
+  loadProp();
+}
+let propLoading = false;
+function loadProp() {
+  const arr = readProps(), i = +g('propSel').value, o = arr[i];
+  if (!o) return;
+  propLoading = true;                      /* writing the editor must not
+                                              write straight back out again */
+  g('ppx').value = o.p[0]; g('ppy').value = o.p[1]; g('ppz').value = o.p[2];
+  g('prx').value = o.r[0]; g('pry').value = o.r[1]; g('prz').value = o.r[2];
+  g('psc').value = o.s;    g('propMotif').value = o.mo;
+  if (o.t === 'cage') g('propCage').value = o.m; else g('propForm').value = o.m;
+  ['ppx','ppy','ppz','prx','pry','prz','psc'].forEach(id =>
+    g(id).dispatchEvent(new Event('input')));
+  propLoading = false;
+}
+function saveProp() {
+  if (propLoading) return;
+  const arr = readProps(), i = +g('propSel').value, o = arr[i];
+  if (!o) return;
+  o.p = [gf('ppx'), gf('ppy'), gf('ppz')];
+  o.r = [gf('prx'), gf('pry'), gf('prz')];
+  o.s = gf('psc');
+  o.mo = gi('propMotif');
+  o.m = o.t === 'cage' ? gi('propCage') : gi('propForm');
+  writeProps(arr, i);
+}
+['ppx','ppy','ppz','prx','pry','prz','psc','propMotif','propForm','propCage']
+  .forEach(id => { g(id).addEventListener('input', saveProp);
+                   g(id).addEventListener('change', saveProp); });
+g('propSel').addEventListener('change', loadProp);
+
+function addProp(kind) {
+  const arr = readProps();
+  arr.push({ t: kind, m: kind === 'cage' ? gi('propCage') : gi('propForm'),
+             p: [0, 0, -6], r: [0, 0, 0], s: 1, mo: -1,
+             seed: Math.random() * 97 });
+  writeProps(arr, arr.length - 1);
+}
+g('propAddForm').addEventListener('click', () => addProp('mesh'));
+g('propAddCage').addEventListener('click', () => addProp('cage'));
+g('propDel').addEventListener('click', () => {
+  const arr = readProps(), i = +g('propSel').value;
+  if (i >= 0 && i < arr.length) { arr.splice(i, 1); writeProps(arr, Math.max(0, i - 1)); }
+});
+
+/* form and cage pickers, built from the engine's own tables */
+MESH_DEFS.forEach((d, i) => {
+  const o = document.createElement('option'); o.value = i; o.textContent = d.name;
+  g('propForm').appendChild(o);
+});
+CAGE_NAMES.forEach((n, i) => {
+  const o = document.createElement('option'); o.value = i; o.textContent = n;
+  g('propCage').appendChild(o);
+});
+MOTIF_NAMES.forEach((n, i) => {
+  const o = document.createElement('option'); o.value = i; o.textContent = n.toUpperCase();
+  g('propMotif').appendChild(o);
+});
+fillPropList(0);
+
 /* ── place a copy with the mouse ───────────────────────────────────────────
    COPIES could only be positioned by typing into OFFSET X/Y/Z, which means
    guessing where the number puts the object and correcting until it looks
@@ -534,22 +628,30 @@ function placeRay(px, py) {
   return { o: S_last.eye, d: [w[0]/L, w[1]/L, w[2]/L] };
 }
 
+/* Places the selected OBJECT if there is one, and otherwise the selected
+   copy — objects are what people actually want to position by hand, and
+   copies stay reachable when the object list is empty. */
 function placeAt(px, py) {
   const ray = placeRay(px, py);
   if (!ray) return;
   const t = gf('placeDepth');
+  const P = [ray.o[0] + ray.d[0]*t, ray.o[1] + ray.d[1]*t, ray.o[2] + ray.d[2]*t];
   const set = (id, v) => { const el = g(id); el.value = v.toFixed(2);
     el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); };
-  set('cpx', ray.o[0] + ray.d[0] * t);
-  set('cpy', ray.o[1] + ray.d[1] * t);
-  set('cpz', ray.o[2] + ray.d[2] * t);
+  if (readProps().length && +g('propSel').value >= 0) {
+    set('ppx', P[0]); set('ppy', P[1]); set('ppz', P[2]);
+  } else {
+    set('cpx', P[0]); set('cpy', P[1]); set('cpz', P[2]);
+  }
 }
 
 let placing = false, turnFrom = null;
 cv.addEventListener('mousedown', e => {
   if (e.button !== 0 || !gi('placeMode')) return;
+  const onProp = readProps().length && +g('propSel').value >= 0;
   if (e.shiftKey) { turnFrom = { x: e.clientX, y: e.clientY,
-                                 rx: gf('crx'), ry: gf('cry') }; }
+                                 rx: gf(onProp ? 'prx' : 'crx'),
+                                 ry: gf(onProp ? 'pry' : 'cry') }; }
   else { placing = true; placeAt(e.clientX, e.clientY); }
   drag = false;                       /* placing must not also orbit */
   e.preventDefault(); e.stopPropagation();
@@ -557,11 +659,12 @@ cv.addEventListener('mousedown', e => {
 window.addEventListener('mousemove', e => {
   if (placing) { placeAt(e.clientX, e.clientY); return; }
   if (turnFrom) {
+    const onProp = readProps().length && +g('propSel').value >= 0;
     const set = (id, v) => { const el = g(id);
       el.value = (((v + 180) % 360 + 360) % 360 - 180).toFixed(1);
       el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); };
-    set('cry', turnFrom.ry + (e.clientX - turnFrom.x) * 0.5);
-    set('crx', turnFrom.rx + (e.clientY - turnFrom.y) * 0.5);
+    set(onProp ? 'pry' : 'cry', turnFrom.ry + (e.clientX - turnFrom.x) * 0.5);
+    set(onProp ? 'prx' : 'crx', turnFrom.rx + (e.clientY - turnFrom.y) * 0.5);
   }
 });
 window.addEventListener('mouseup', () => { placing = false; turnFrom = null; });
@@ -868,7 +971,7 @@ const DEFAULTS = {
   tpmsStretch:'1', pos:'0', facet:'0',
   tpmsTurnX:'0', tpmsTurnY:'0', tpmsTurnZ:'0', tpmsTwist:'0',
   placeMode:'0', placeDepth:'6',
-  camX:'0', camY:'0', camZ:'0'
+  camX:'0', camY:'0', camZ:'0', props:'[]'
 };
 g('resetBtn').addEventListener('click', () => {
   Object.entries(DEFAULTS).forEach(([k, v]) => {

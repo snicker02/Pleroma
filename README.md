@@ -549,6 +549,23 @@ MIT — see [LICENSE](LICENSE).
 
 ## Changelog
 
+### 2.11.0
+- **Placed Objects.** Every tier until now was generative — it emitted a cage
+  at every ring, a band on every spoke, by rule. That is right for a
+  structure you fly through and wrong for "put a cage exactly here". Placed
+  objects exist once, where you put them.
+  - **ADD FORM** places any of the 79 forms: orbs, stars, rings, plates,
+    drapery sheets, even a single surface cell.
+  - **ADD CAGE** places a whole polyhedral cage — struts plus a form at every
+    vertex — as one object.
+  - Each has its own position, turn, size and pattern. With PLACE MODE on,
+    click to drop the selected object where the cursor points, drag to move
+    it, shift-drag to turn it.
+  - The list is serialised with everything else, so COPY, PASTE and presets
+    carry placed objects.
+  - Placed objects do not depend on phase, so they sit still while the
+    structure streams past and the seamless loop is unaffected.
+
 ### 2.10.0
 - **One camera.** Movement used to live in three places that did not agree:
   POSITION slid the lattice, CHANNEL OFFSET moved only the surface, and PIVOT
