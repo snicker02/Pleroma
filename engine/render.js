@@ -201,7 +201,8 @@ void main(){
   /* A swept tube spans the whole curve in ONE instance, so its ring
      coordinate comes from the template's t (aPos.y, 0..1) rather than from
      the instance. This MUST be resolved before anything derived from e. */
-  bool tpms   = iA.w > 5.5;                  /* mode 6 — periodic surface */
+  bool prop   = iA.w > 6.5;                  /* mode 7 — placed by hand  */
+  bool tpms   = iA.w > 5.5 && !prop;         /* mode 6 — periodic surface */
   bool shell  = iA.w > 4.5 && !tpms;         /* mode 5 — continuous shell */
   bool band   = iA.w > 3.5 && !shell && !tpms;/* mode 4 — woven strap     */
   bool cage   = iA.w > 2.5 && !band && !shell && !tpms;
@@ -342,7 +343,25 @@ void main(){
 
   vec3 world, nrm;
   float hueOut = iB.w;
-  if (tpms) {
+  if (prop) {
+    /* ── PLACED BY HAND ────────────────────────────────────────────────
+       A rigid instance: world position in iB, orientation in iC, scale in
+       iD.xyz times iA.z. Nothing about the tunnel enters into it, and it
+       does not fade with depth, because a placed object is somewhere the
+       person put it rather than something streaming past.
+
+       Composites — a cage is struts plus a form at every vertex — are
+       composed on the CPU, where there is room to multiply two transforms
+       together. Doing it here would need a second position and a second
+       quaternion per instance, and there are no slots left.
+
+       Non-uniform scale is divided out of the normal BEFORE the rotation,
+       not after: scaling a rotated normal stretches it along the world
+       axes instead of the object's own. */
+    vec3 sc = max(abs(iD.xyz), vec3(1e-4)) * iA.z;
+    world = qrot(iC, aPos * sc) + iB.xyz;
+    nrm   = normalize(qrot(iC, aNrm / sc));
+  } else if (tpms) {
     /* ── TRIPLY PERIODIC MINIMAL SURFACE ───────────────────────────────
        One membrane filling space, not a tunnel and not a set of objects.
        The cell is periodic, so copies on a lattice of the cell's own size
@@ -510,6 +529,9 @@ void main(){
      alone; the rotation is orthonormal so no inverse-transpose is needed. */
   world = uModelR * (world * uModelS) + uModelT;
   nrm   = normalize(uModelR * nrm);
+  /* depth fog keys off the tunnel's own spacing, which a placed object
+     is not part of; use its actual distance instead. */
+  if (prop) d = length(world);
 
   vW=world; vN=nrm; vL=aPos; vZone=aZone; vHue=hueOut; vBody=iD.y; vDist=d;
   vNV = uViewR * nrm;                 /* view-space normal, for SSAO */

@@ -54,8 +54,8 @@
       visible when it changes. looptest.js checks this.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { cage, quatYTo } from './polyhedra.js?v=2.10.0';
-import { STRUT_MESHES, BAND_MESH, PLATE_MESHES, SHELL_MESH, SHELL_CELLS, TPMS_MESHES } from './meshes.js?v=2.10.0';
+import { cage, quatYTo } from './polyhedra.js?v=2.11.0';
+import { STRUT_MESHES, BAND_MESH, PLATE_MESHES, SHELL_MESH, SHELL_CELLS, TPMS_MESHES } from './meshes.js?v=2.11.0';
 
 const TAU = Math.PI * 2;
 
@@ -93,6 +93,31 @@ function qRot(q, v) {
   ];
 }
 
+/* ── placed objects ────────────────────────────────────────────────────────
+   Every tier above is generative: it emits a cage at every ring, a band on
+   every spoke, by rule. That is the right model for a structure you fly
+   through and the wrong one for "put a cage exactly here", which needs
+   objects that exist once, where they were put.
+
+   A placed object is a rigid instance (mode 7). Composites are flattened
+   here rather than in the shader: a cage is struts plus a form at each
+   vertex, so each part needs the object's transform multiplied by its own
+   local one, and the instance layout has no room for a second position and
+   quaternion. On the CPU there is room, and quaternion algebra is cheaper
+   to read than another shader branch.
+
+   Placed objects do not depend on phase, so they sit still while the
+   structure streams past them and the seamless loop is unaffected. */
+/* Degrees, applied Z then Y then X to match the panel's turn sliders.
+   Composed from this file's own qAxis and qMul rather than written out as a
+   closed form, so it cannot drift from their (x, y, z, w) convention — and
+   there is no second copy of the quaternion algebra to keep in step. */
+function qEuler(xd, yd, zd) {
+  const D = Math.PI / 180;
+  return qMul(qAxis(0, 0, 1, zd * D),
+         qMul(qAxis(0, 1, 0, yd * D), qAxis(1, 0, 0, xd * D)));
+}
+
 export function buildLattice(p) {
   const {
     rings, spokes, shells, shellStep, seed, meshSet, ribMesh = 16, motifs = 16,
@@ -107,7 +132,8 @@ export function buildLattice(p) {
     bandWidth = 0.3, bandThick = 0.04,
     discs = 0, discR = 2.4, discSpread = 1.4, discScale = 1.6, discForm = 4,
     shell = 0, tpms = 0, tpmsKind = 0, tpmsGrid = 3,
-    tpmsCell = 2.2, tpmsDepth = 16, tpmsMotif = -1
+    tpmsCell = 2.2, tpmsDepth = 16, tpmsMotif = -1,
+    props = []
   } = p;
 
   const buckets = new Map();
@@ -445,6 +471,45 @@ export function buildLattice(p) {
             tpmsMotif >= 0
               ? [Math.min(tpmsMotif, motifs - 1), Math.max(1, tileU), Math.max(1, tileV), 0]
               : orn(hash(11.7, seed), 0));
+  }
+
+  /* ── 9 : objects placed by hand ───────────────────────────────────────── */
+  for (const o of props) {
+    const P = [o.p[0], o.p[1], o.p[2]];
+    const Q = qEuler(o.r[0], o.r[1], o.r[2]);
+    const S = o.s;
+    const mo = o.mo >= 0 ? [Math.min(o.mo, motifs - 1), Math.max(1, tileU), Math.max(1, tileV), 0]
+                         : orn(hash(o.seed || 3.1, seed), 0);
+
+    if (o.t === 'cage') {
+      const poly = cage(o.m | 0);
+      if (!poly) continue;
+      const R = o.cr == null ? 1 : o.cr;
+      const strutMesh = STRUT_MESHES[Math.min(o.sm || 0, STRUT_MESHES.length - 1)];
+      const vertMesh  = meshSet[(o.vm || 0) % meshSet.length];
+
+      for (const v of poly.V) {
+        const local = [v[0]*R*S, v[1]*R*S, v[2]*R*S];
+        const w = qRot(Q, local);
+        push(vertMesh, [0, 0, S * (o.vs == null ? 0.35 : o.vs), 7],
+          [P[0]+w[0], P[1]+w[1], P[2]+w[2], 0],
+          qMul(Q, quatYTo(v)), [1, 0.5, 1, 1], mo);
+      }
+      for (const [a, b] of poly.E) {
+        const A = poly.V[a], B = poly.V[b];
+        const d = [B[0]-A[0], B[1]-A[1], B[2]-A[2]];
+        const len = Math.hypot(d[0], d[1], d[2]) || 1e-6;
+        const local = [A[0]*R*S, A[1]*R*S, A[2]*R*S];
+        const w = qRot(Q, local);
+        const rr = (o.sr == null ? 0.06 : o.sr);
+        push(strutMesh, [0, 0, S, 7],
+          [P[0]+w[0], P[1]+w[1], P[2]+w[2], 0],
+          qMul(Q, quatYTo([d[0]/len, d[1]/len, d[2]/len])),
+          [rr, 0.5, len * R, rr], mo);   /* strut: thin across, long on Y */
+      }
+    } else {
+      push(o.m | 0, [0, 0, S, 7], [P[0], P[1], P[2], 0], Q, [1, 0.5, 1, 1], mo);
+    }
   }
 
   /* ── 6 : the disc field ────────────────────────────────────────────────
