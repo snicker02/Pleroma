@@ -1184,8 +1184,8 @@ void main(){
       }
     }
 
-    /* ── composite to the screen ── */
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    /* ── composite to the screen, or to S.target for a small picture ── */
+    gl.bindFramebuffer(gl.FRAMEBUFFER, S.target || null);
     gl.viewport(0,0,w,h);
     gl.useProgram(POST); gl.bindVertexArray(quadVao);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, RT.cTex);
