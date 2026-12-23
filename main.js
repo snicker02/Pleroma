@@ -3,17 +3,19 @@
    UI binding, camera, and the frame loop. All geometry lives in engine/.
    ═════════════════════════════════════════════════════════════════════════ */
 
-import { buildMeshes, MESH_SETS, MESH_DEFS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.11.1';
-import { CAGE_NAMES } from './engine/polyhedra.js?v=2.11.1';
-import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.11.1';
-import { TPMS_NAMES } from './engine/tpms.js?v=2.11.1';
-import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT, MOTIF_NAMES } from './engine/atlas.js?v=2.11.1';
-import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.11.1';
-import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.11.1';
-import { createRenderer }         from './engine/render.js?v=2.11.1';
-import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.11.1';
+import { buildMeshes, MESH_SETS, MESH_DEFS, RIB_MESH, SWEEP_SAMPLES } from './engine/meshes.js?v=2.12.0';
+import { CAGE_NAMES } from './engine/polyhedra.js?v=2.12.0';
+import { PALETTES, hex2rgb, palArray } from './engine/palette.js?v=2.12.0';
+import { TPMS_NAMES } from './engine/tpms.js?v=2.12.0';
+import { buildAtlasLayers, ATLAS_N, MOTIF_COUNT, MOTIF_NAMES } from './engine/atlas.js?v=2.12.0';
+import { PRESETS, PRESET_NAMES } from './engine/presets.js?v=2.12.0';
+import { buildLattice, solveTunnel } from './engine/lattice.js?v=2.12.0';
+import { createRenderer }         from './engine/render.js?v=2.12.0';
+import { pickFormat, record, saveBlob, loopSnap } from './engine/video.js?v=2.12.0';
 import { perspective, multiply, viewEuler, projectPoint,
-         mat3Euler, m3apply } from './engine/mat4.js?v=2.11.1';
+         mat3Euler, m3apply } from './engine/mat4.js?v=2.12.0';
+import { OnPicture, pixels } from './ui/onpicture.js?v=2.12.0';
+import { CAM, NOT_LOOK, breedLook, surpriseLook, lookGroups } from './engine/evolve.js?v=2.12.0';
 
 const g  = id => document.getElementById(id);
 const gf = id => parseFloat(g(id).value);
@@ -70,7 +72,7 @@ cv.addEventListener('webglcontextlost', e => { e.preventDefault(); glLost = true
 cv.addEventListener('webglcontextrestored', () => {
   try {
     R = createRenderer(gl);
-    R.uploadMeshes(buildMeshes(meshOpts()));
+    R.uploadMeshes(buildMeshes(meshOpts())); meshKey = JSON.stringify(meshOpts()); small = null;
     if (lastAtlas) R.uploadAtlas(lastAtlas);
     if (lastBuckets) R.uploadInstances(lastBuckets);
     glLost = false;
@@ -86,6 +88,10 @@ let total = 0, bucketsDrawn = 0, perSpoke = 0;
 let recording = false;   /* the live loop stands down while a clip records */
 let ribStart = -3, ribSpan = 33;
 let cPal = null;
+let applying = false;    /* a whole look is going in: its controls must not each set off a rebuild */
+let still = false;       /* Pause: flying, spinning and tumbling stop */
+let meshKey = '';        /* the surface level and detail the meshes were built with */
+let pic = null;          /* the controls on the picture (ui/onpicture.js) */
 
 /* An Iris gradient (shared snicker02 library) turned into a material palette:
    six samples along it, handed out darkest → brightest as
@@ -212,6 +218,8 @@ const copies = [
   { pos: [0, 0, 0], rot: [90, 0, 0], scale: 1 },
   { pos: [0, 0, 0], rot: [0, 0, 45], scale: 1 }
 ];
+const COPIES0 = JSON.stringify(copies);
+const setCopies = json => JSON.parse(json).forEach((c, i) => { copies[i] = c; });
 let copyEdit = 0;
 
 /** Resolve the active copies into GL-ready transforms. */
@@ -335,19 +343,19 @@ function frame(now) {
   /* While recording, the canvas is resized to the export framing and the
      phase is driven by frame index. Letting the live loop also draw would
      resize it back every tick and race the encoder for frames. */
-  if (recording || glLost) { lastT = now; requestAnimationFrame(frame); return; }
+  if (recording || glLost || (pic && pic.open())) { lastT = now; requestAnimationFrame(frame); return; }
   const dt = Math.min((now - lastT) / 1000, 0.05) || 0.016;
   lastT = now;
   fpsArr.push(1 / dt); if (fpsArr.length > 40) fpsArr.shift();
 
   /* decreasing phase flies INTO the tunnel; wrap keeps the loop seamless */
-  phase -= dt * gf('fly');
+  if (!still) phase -= dt * gf('fly');
   phase -= Math.floor(phase);
-  roll  += dt * gf('roll') * 0.15;
+  if (!still) roll += dt * gf('roll') * 0.15;
 
   /* auto-tumble writes back into the sliders, wrapping to [-180,180], so the
      readouts stay live and LEVEL/RESET always reflect the real orientation */
-  for (const ax of ['X', 'Y', 'Z']) {
+  if (!still) for (const ax of ['X', 'Y', 'Z']) {
     const rate = gf('spin' + ax);
     if (rate === 0) continue;
     const el = g('rot' + ax);
@@ -519,7 +527,7 @@ function writeProps(arr, keepSel) {
   const el = g('props');
   el.value = JSON.stringify(arr);
   el.dispatchEvent(new Event('change'));      /* STRUCT -> rebuild */
-  fillPropList(keepSel);
+  fillPropList(keepSel); commitSoon();
 }
 function fillPropList(sel) {
   const arr = readProps(), s = g('propSel'), had = sel == null ? +s.value : sel;
@@ -551,7 +559,7 @@ function loadProp() {
   propLoading = false;
 }
 function saveProp() {
-  if (propLoading) return;
+  if (propLoading || applying) return;
   const arr = readProps(), i = +g('propSel').value, o = arr[i];
   if (!o) return;
   o.p = [gf('ppx'), gf('ppy'), gf('ppz')];
@@ -667,7 +675,7 @@ window.addEventListener('mousemove', e => {
     set(onProp ? 'prx' : 'crx', turnFrom.rx + (e.clientY - turnFrom.y) * 0.5);
   }
 });
-window.addEventListener('mouseup', () => { placing = false; turnFrom = null; });
+window.addEventListener('mouseup', () => { if (placing || turnFrom) commitSoon(); placing = false; turnFrom = null; });
 
 /* ── slider readouts ── */
 function sl(id, dp) {
@@ -751,10 +759,15 @@ STRUCT.forEach(id => {
    the lattice after. Queued through the same path as the structural sliders
    so a drag does not re-polygonise on every pixel of travel. */
 let meshQ = 0;
+function rebuildMeshes() {   /* only when the level or the detail has changed */
+  const k = JSON.stringify(meshOpts()); if (k === meshKey) return;
+  R.uploadMeshes(buildMeshes(meshOpts())); meshKey = k;
+}
 function rebuildMeshesQ() {
+  if (applying) return;
   clearTimeout(meshQ);
   meshQ = setTimeout(() => {
-    R.uploadMeshes(buildMeshes(meshOpts()));
+    rebuildMeshes();
     rebuildLattice();
   }, 120);
 }
@@ -762,7 +775,7 @@ function rebuildMeshesQ() {
   g(id).addEventListener('input',  rebuildMeshesQ);
   g(id).addEventListener('change', rebuildMeshesQ);
 });
-g('pal').addEventListener('change', rebuildPalette);
+g('pal').addEventListener('change', () => { if (!applying) { rebuildPalette(); commitSoon(); } });
 
 /* ═══ copy panel ═══════════════════════════════════════════════════════
    The sliders are a VIEW onto copies[copyEdit]: switching the selector
@@ -883,9 +896,13 @@ function allSettings() {
 
 /** Push a {id: value} map into the panel and rebuild once at the end. */
 function applySettings(map, { reset = false } = {}) {
-  if (reset) for (const [id, v] of Object.entries(DEFAULTS)) {
-    const el = document.getElementById(id);
-    if (el) el.value = v;
+  if (reset) {
+    for (const [id, v] of Object.entries(DEFAULTS)) {
+      const el = document.getElementById(id);
+      if (el) el.value = v;
+    }
+    g('cageStruts').checked = true; g('cageMid').checked = false;
+    setCopies(COPIES0);
   }
   for (const [id, v] of Object.entries(map)) {
     const el = document.getElementById(id);
@@ -895,13 +912,18 @@ function applySettings(map, { reset = false } = {}) {
   }
   /* fire input on everything so readouts, the copy panel and the uniform
      cache all catch up, then rebuild the lattice exactly once */
+  applying = true;
   document.querySelectorAll('#panel input, #panel select').forEach(el => {
     if (el.id === 'preset') return;
     el.dispatchEvent(new Event('input'));
     el.dispatchEvent(new Event('change'));
   });
+  applying = false;
+  fillPropList(0);
+  rebuildMeshes();
   rebuildPalette();
   rebuildLattice();
+  home = camNow(); commitSoon();
 }
 
 g('preset').addEventListener('change', () => {
@@ -981,21 +1003,23 @@ const DEFAULTS = {
   camX:'0', camY:'0', camZ:'0', props:'[]'
 };
 g('resetBtn').addEventListener('click', () => {
+  applying = true;
   Object.entries(DEFAULTS).forEach(([k, v]) => {
     const el = g(k); if (!el) return;
     el.value = v;
     el.dispatchEvent(new Event('input'));
     el.dispatchEvent(new Event('change'));
   });
+  for (const [k, v] of [['cageStruts', true], ['cageMid', false]]) { g(k).checked = v; g(k).dispatchEvent(new Event('change')); }
+  applying = false;
+  fillPropList(0);
   /* the sliders only ever show ONE copy, so clearing them cannot clear the
      others — reset the whole array explicitly */
-  copies[0] = { pos: [0, 0, 0], rot: [0, 0, 0], scale: 1 };
-  copies[1] = { pos: [0, 0, 0], rot: [0, 90, 0], scale: 1 };
-  copies[2] = { pos: [0, 0, 0], rot: [90, 0, 0], scale: 1 };
-  copies[3] = { pos: [0, 0, 0], rot: [0, 0, 45], scale: 1 };
+  setCopies(COPIES0);
   copyEdit = 0; copySelRefresh();
   phase = 0; roll = 0;
-  rebuildPalette(); rebuildLattice();
+  rebuildMeshes(); rebuildPalette(); rebuildLattice();
+  home = camNow(); commitNow();
 });
 
 /* ── offscreen framing, shared by the PNG and the video exporters ──────────
@@ -1071,7 +1095,90 @@ function snapCanvas(w, h) {
   cv.width = pw; cv.height = ph; W = pw; H = ph;
   return out;
 }
-window.pleromaKit = { size: () => [cv.width, cv.height], snapCanvas, maxSize: () => R.gl ? R.gl.getParameter(R.gl.MAX_RENDERBUFFER_SIZE) : 8192 };
+/* ═══ looks ═════════════════════════════════════════════════════════════
+   A look is every control that shapes the picture (engine/evolve.js says
+   which ones don't), the copies' placements, and the Iris palette if one is
+   in use. The pictures in Simple, the mutation grid and Undo all use it. */
+const lookEls = [...document.querySelectorAll('#panel input, #panel select')].filter(el => el.id && !NOT_LOOK.test(el.id));
+function lookNow() {
+  const l = {};
+  for (const el of lookEls) l[el.id] = el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value;
+  l.placed = JSON.stringify(copies); if (l.pal === 'iris') l.iris = irisPal;
+  return l;
+}
+/* the controls take a look's values, telling no one */
+function setQuiet(l) {
+  for (const el of lookEls) { if (!(el.id in l)) continue; if (el.type === 'checkbox') el.checked = l[el.id] === '1'; else el.value = l[el.id]; }
+  setCopies(l.placed || COPIES0); if (l.iris) irisPal = l.iris;
+}
+const baseLook = (() => { const l = lookNow(); for (const k in l) if (k in DEFAULTS) l[k] = DEFAULTS[k]; l.cageStruts = '1'; l.cageMid = '0'; l.placed = COPIES0; delete l.iris; return l; })();
+const LAT = [...new Set(STRUCT), 'rings', 'ribSteps'];
+const latKey = l => LAT.map(k => l[k]).join('|'), palKey = l => l.pal + (l.iris ? JSON.stringify(l.iris) : '');
+/* the parts that differ between two looks are built again */
+function rebuildFor(a, b) {
+  if (a.tpmsLevel !== b.tpmsLevel) rebuildMeshes();
+  if (palKey(a) !== palKey(b)) rebuildPalette();
+  if (latKey(a) !== latKey(b)) rebuildLattice();
+}
+/* seat: where it is seen from (the view it now has, if left out) goes in together with it, as one step for Undo */
+function applyLook(l, seat) {
+  const was = lookNow(), wait = structPending;
+  setQuiet(l); home = seat || camNow(); applying = true;
+  for (const el of lookEls) { el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); }
+  applying = false;
+  fillPropList(0); copyEdit = 0; copySelRefresh(); setCopies(l.placed || COPIES0); copyPanelLoad(); g('preset').value = '';
+  if (wait) rebuildLattice();
+  rebuildFor(was, lookNow());
+}
+/* a picture of any look, drawn off-screen; the view is left as it was */
+let small = null;
+function stillOf(l, w, h) {
+  const now = lookNow(), wait = structPending, kept = { lastBuckets, total, perSpoke, ribStart, ribSpan }, full = { ...now, ...l }, lat = wait || latKey(full) !== latKey(now), pal = palKey(full) !== palKey(now), atlas = lastAtlas, col = cPal;
+  if (!small) small = { fbo: gl.createFramebuffer(), tex: gl.createTexture() };
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, small.tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.bindTexture(gl.TEXTURE_2D, null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, small.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, small.tex, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  const px = new Uint8Array(w * h * 4);
+  try {
+    setQuiet(full); if (full.tpmsLevel !== now.tpmsLevel) rebuildMeshes(); if (pal) rebuildPalette(); if (lat) rebuildLattice();
+    const S = scene(w, h); S.target = small.fbo; if (w * h < 40000) S.msaa = Math.min(S.msaa, 4);
+    R.draw(w, h, S);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, small.fbo); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  } finally {
+    setQuiet(now); if (full.tpmsLevel !== now.tpmsLevel) rebuildMeshes();
+    if (pal) { lastAtlas = atlas; cPal = col; R.uploadAtlas(atlas); }
+    if (lat) { ({ lastBuckets, total, perSpoke, ribStart, ribSpan } = kept); R.uploadInstances(lastBuckets); structPending = wait; updateApply(); }
+  }
+  return pixels(px, w, h);
+}
+/* where a look is seen from, for Reset view. An axis that tumbles by itself doesn't count as moved. */
+const camNow = () => Object.fromEntries(CAM.map(k => [k, g(k).value]));
+let home = camNow(), commitT = 0;
+function commitNow() { clearTimeout(commitT); if (window.__kit) window.__kit.commit(); }
+function commitSoon() { if (applying) return; clearTimeout(commitT); commitT = setTimeout(commitNow, 350); }
+/* on the controls themselves: the kit moves them out of #panel. Events the camera and the tumble send don't bubble: not a step for Undo */
+for (const el of lookEls) for (const t of ['input', 'change']) el.addEventListener(t, e => { if (e.bubbles) commitSoon(); });
+for (const id of ['copyFanBtn', 'copyResetBtn', 'levelBtn', 'randBtn']) g(id).addEventListener('click', commitSoon);
+const SIZE = { pal: PALETTES.length, tpms: TPMS_NAMES.length, motif: MOTIF_NAMES.length, mset: MESH_SETS.length };
+const cleanLook = k => ({ ...baseLook, ...Object.fromEntries(Object.entries(PRESETS[k]).filter(([id]) => !NOT_LOOK.test(id))) });
+const picks = lookGroups();
+if (window.SnickerKit) pic = new OnPicture({
+  version: '2.12.0', stage: g('stage'), toast: m => window.__kit && window.__kit.toast(m), ready: () => !recording && !glLost,
+  looks: () => picks,
+  pick(k) { commitNow(); applyLook(cleanLook(k)); commitNow(); },
+  state: lookNow,
+  adopt({ fresh, ...l }) { commitNow(); applyLook(l, fresh ? null : home); commitNow(); },
+  draw: stillOf,
+  breed: (l, s) => breedLook(l, s, SIZE), surprise: () => ({ ...surpriseLook(baseLook, SIZE), fresh: true }),
+  moved: () => CAM.some(k => (!/^rot/.test(k) || gf('spin' + k[3]) === 0) && Math.abs(gf(k) - home[k]) > 0.004),
+  resetView() { commitNow(); applyLook({ ...lookNow(), ...home }, home); commitNow(); },
+  playing: () => !still, toggle() { still = !still; }
+});
+
+window.pleromaKit = { pic, state: { get: () => ({ look: lookNow(), home }), set(o) { applyLook(o.look, o.home); } },
+  /* the setups changed: nothing may wait for a switch or a button that isn't shown */
+  shown() { if (structPending && !confirming()) rebuildLattice(); if (window.__kit && window.__kit.level === 'full') still = false; },
+  size: () => [cv.width, cv.height], snapCanvas, maxSize: () => R.gl ? R.gl.getParameter(R.gl.MAX_RENDERBUFFER_SIZE) : 8192 };
 
 g('snapBtn').addEventListener('click', () => {
   const f = framing(g('saveShape').value, gi('saveSize'));
@@ -1222,8 +1329,10 @@ window.__pleroma = {
 let structPending = false;
 let confirmStruct = true;
 try { const v = localStorage.getItem('pleroma.confirm'); if (v !== null) confirmStruct = v === '1'; } catch (_) {}
+const confirming = () => confirmStruct && !!window.__kit && window.__kit.itemShown('confirmStruct');
 function rebuildLatticeQ() {
-  if (confirmStruct) { structPending = true; updateApply(); } else rebuildLattice();
+  if (applying) return;
+  if (confirming()) { structPending = true; updateApply(); } else rebuildLattice();
 }
 function updateApply() {
   const b = g('applyBtn'); if (b) b.hidden = !structPending;
@@ -1285,6 +1394,7 @@ window.addEventListener('keydown', e => {
 }
 
 /* ── boot ── */
+meshKey = JSON.stringify(meshOpts());
 rebuildPalette();
 rebuildLattice();
 copySelRefresh();

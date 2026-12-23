@@ -1,4 +1,4 @@
-/* Pleroma on snicker-kit, the shared snicker02 desktop controls (loaded from the site root). Each panel section
+/* Pleroma on snicker-kit, the shared snicker02 desktop controls (its own copy in kit/, with the Simple / My setup / Full setups). Each panel section
    becomes a kit section (a floating palette on desktop, a tab on phones); the kit turns its sliders, toggles and
    lists into compact fields that drive the original inputs, so main.js keeps working as it is.
    MIT License, Copyright (c) 2026 Brad Stefanov (snicker02) */
@@ -47,6 +47,34 @@ function start() {
     const t = c.textContent.replace(/\s+/g, ' ').trim(); if (!t) return;
     ctrl.dataset.label = t.charAt(0) + t.slice(1).toLowerCase().replace(/\bfov\b/g, 'FOV').replace(/\bpng\b/g, 'PNG').replace(/\bmp4\b/g, 'MP4');
   });
+  // what Simple and My setup show: every control keeps its own id as its name, and the buttons and notes get one too
+  document.querySelectorAll('#panel input[id], #panel select[id]').forEach((n) => { n.dataset.lv = n.id; });
+  const G = P.pic, B = G.btn, on = 'On the picture';
+  const row = document.createElement('div'); row.className = 'r2'; for (const [t, fn] of [['Looks as pictures…', () => G.openLooks()], ['Mutation grid…', () => G.openGrid(false)]]) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = t; b.addEventListener('click', fn); row.append(b); }
+  secs[0].prepend(row);
+  const item = (n, id, label) => { if (n) { n.dataset.item = id; n.dataset.itemLabel = label; } };
+  item(row, 'looks.buttons', 'Looks as pictures, Mutation grid'); item($('presetCopy').parentElement, 'preset.json', 'Copy and paste settings'); item($('irisRow'), 'pal.iris', 'Iris gradients');
+  item($('propAddForm').parentElement, 'prop.buttons', 'Add and delete objects'); item($('copyFanBtn'), 'copy.fan', 'Fan out'); item($('copyResetBtn'), 'copy.reset', 'Reset this copy'); item($('levelBtn'), 'rot.level', 'Level'); item($('vidBtn'), 'vid.go', 'Record video'); item($('vidStat'), 'vid.stat', 'Recording progress');
+  document.querySelectorAll('#panel .psec').forEach((s) => { const ids = [...s.querySelectorAll('input[id], select[id]')].map((n) => n.id); if (ids.length) s.querySelectorAll('.hint:not([id])').forEach((n) => { n.dataset.with = ids.join(' '); }); });
+  const levels = {
+    simple: ['top.undo', 'top.export', 'bar.looks', 'bar.more', 'bar.evolve', 'bar.surprise', 'bar.play', 'bar.view'],
+    labels: { export: 'Save' },
+    save: async () => {
+      const [w, h] = (() => { const z = P.size(), q = Math.min(3840, P.maxSize()) / Math.max(z[0], z[1]); return z.map((v) => Math.max(2, Math.round(v * q / 2) * 2)); })(); kit.toast('Saving…'); await new Promise((r) => setTimeout(r, 40));
+      try { await skSave(P.snapCanvas(w, h), { ext: 'png', mime: 'image/png' }, 'pleroma'); kit.toast('Saved ' + w + ' × ' + h); } catch (e) { kit.toast('Saving did not work: ' + e.message); }
+    },
+    items: [
+      { id: 'bar.looks', label: 'Looks', group: on, tip: 'Every look as a picture', els: [B.looks] },
+      { id: 'bar.more', label: 'More like this', group: on, tip: 'Eight variations to pick from', els: [B.more] },
+      { id: 'bar.evolve', label: 'Evolve', group: on, tip: 'Change it a little', els: [B.evolve] },
+      { id: 'bar.surprise', label: 'Surprise me', group: on, tip: 'A brand-new look', els: [B.surprise] },
+      { id: 'bar.play', label: 'Pause', group: on, tip: 'Stop or start the movement', els: [B.play] },
+      { id: 'bar.view', label: 'Reset view', group: on, tip: 'Shows once you have moved', els: [B.view] },
+      { id: 'stat', label: 'Speed and number of solids', group: on, tip: 'In the corner', els: [$('stat')] }
+    ],
+    note: false,   // every look sets dozens of values: "hidden in use" would always be on
+    onChange: () => P.shown()
+  };
   const ICONS = [[/tunnel/i, 'warp'], [/ornament|solid|shape/i, 'shape'], [/fractal/i, 'sparkle'], [/cage|ribbon/i, 'curve'], [/colou?r|palette|material/i, 'color'],
     [/light/i, 'light'], [/camera|motion|view/i, 'camera'], [/video|record/i, 'anim'], [/quality/i, 'detail']];
   const sections = secs.map((s, i) => {
@@ -54,7 +82,7 @@ function start() {
     return { id: 'ps' + i, title: t, icon: (ICONS.find(([re]) => re.test(t)) || [0, 'dot'])[1], el: s };
   });
   const kit = window.SnickerKit.create({
-    app: 'Pleroma', version: '2.11.1',
+    app: 'Pleroma', version: '2.12.0', levels, state: P.state,
     viewer: $('stage'),
     sections,
     presets: false,
@@ -74,7 +102,7 @@ function start() {
     keys: [['Drag', 'Orbit'], ['Enter', 'Apply structure changes']],
     about: 'Solid ornament engine: a tunnel of rings and spokes, each node carrying a solid ornament, with fractal recursion, cages and ribbons, lit and shaded in real time. Structure changes wait for Apply when Confirm structure changes is on (Quality). Created with help from Claude AI.'
   });
-  window.__kit = kit;
+  window.__kit = kit; P.shown();
   kit.addTop($('applyBtn')).classList.add('primary');
   $('panel').hidden = true;
 }
